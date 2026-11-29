@@ -94,7 +94,9 @@ const YOUTUBE_PAGE = 10;
 // Labs covers lostcity.rs only, yet lostcitylabs.com (Lost Citizens) and 2004sp videos also say 2004scape and Lost City; PkLikeElve posts nothing else.
 function youtube_listed(string $handle, string $title, string $description): bool {
     $text = "$title\n$description";
-    return !preg_match('~lostcitylabs\.com/play|lost citizens scape|\b2004sp\b~i', $text) && ($handle === 'PkLikeElve' || preg_match('~\b(20)?04 ?scape|lostcity\.rs|lost ?city\b~i', $text));
+    // Wally promotes 2004Scape in the description of his OSRS uploads too.
+    $subject = $handle === 'wallyisf2p' ? $title : $text;
+    return !preg_match('~lostcitylabs\.com/play|lost citizens scape|\b2004sp\b~i', $text) && ($handle === 'PkLikeElve' || preg_match('~\b(20)?04 ?scape|lostcity\.rs|lost ?city\b~i', $subject));
 }
 
 function youtube_page(PDO $db, int $page): array {

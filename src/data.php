@@ -65,16 +65,17 @@ function fetch_rows(PDO $db, string $sql, array $args = []): array {
 }
 
 function track_player(PDO $db, string $name, int $now): ?int {
-    $get = function (array $headers, bool $retry = true) use ($name, $now, &$get) {
-        // Cloudflare caches this route regardless of x-api-key; cached replies never enroll players.
-        $url = "https://2004.lostcity.rs/api/hiscores/player/$name?t=$now";
+    $get = function (array $headers, bool $retry = true) use ($name, &$get) {
+        // Cloudflare caches this route regardless of x-api-key, so each request needs its own URL: a cached keyed reply never enrolls the player.
+        $url = "https://2004.lostcity.rs/api/hiscores/player/$name?t=" . bin2hex(random_bytes(8));
         $body = file_get_contents($url, false, stream_context_create(['http' => ['header' => $headers, 'timeout' => 15]]));
         if ($body === false && $retry && str_contains($http_response_header[0] ?? '', ' 429 ')) {sleep(2); return $get($headers, false);}
+        if (preg_grep('/^cf-cache-status: *HIT/i', $http_response_header ?? [])) throw new RuntimeException("Fetching $url was served from Cloudflare's cache");
         return $body === false ? throw new RuntimeException("Fetching $url failed: " . ($http_response_header[0] ?? 'no response')) : $body;
     };
     $stats = json_decode($get([]) ?: throw new RuntimeException("Hiscores lookup for $name returned nothing"), true, flags: JSON_THROW_ON_ERROR);
     if (!$stats) return null;
-    // Keyed lookups subscribe to callbacks but return no stats; the normal lookup must come first.
+    // Only players the hiscores know are subscribed to logout callbacks by the keyed lookup.
     sleep(2);
     $get(['x-api-key: ' . (getenv('LABS_API_KEY') ?: throw new RuntimeException('LABS_API_KEY is not set'))]);
     return import_stats($db, $name, $stats, $now);

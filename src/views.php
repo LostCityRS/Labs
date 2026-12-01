@@ -224,7 +224,7 @@ function xp_records_view(array $s, array $d): string {
 function players_view(array $s, array $d): string {
     $panel = fn($title, $note, $body) => '<section class="panel graph-panel"><div class="panel-heading"><h2>' . e($title) . '</h2></div><p class="muted">' . e($note) . '</p>' . $body . '</section>';
     return '<div class="page-heading"><h1>Players</h1></div>' . $panel('Daily observed players', 'Tracked accounts observed per completed UTC day', $d['observed'] ? chart([['points' => $d['observed']]], 'Daily observed players', 'players', $s, true) : empty_message('No complete days yet.'))
-        . $panel('Players online', 'Hourly average', chart([['points' => $d['online']]], 'Players online', 'players', array_replace($s, ['period' => '30d']), false, ['zero' => true]));
+        . $panel('Players online', 'Hourly average', chart([['points' => $d['online']]], 'Players online', 'players', array_replace($s, ['period' => '30d']), false, ['zero' => true, 'zoom' => true]));
 }
 function guides_view(array $s, array $d): string {
     $rows = $d[$s['skill']] ?? throw new RuntimeException('Missing skill guide');

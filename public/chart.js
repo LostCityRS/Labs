@@ -79,7 +79,8 @@ const compact = new Intl.NumberFormat('en-GB', {notation:'compact', maximumFract
 
 function render(wrap, input) {
   const data = input.samples ? playerChart(input) : input;
-  const {start, end, now, daily, lines, unit, measure = 'delta', marker: nowMarker} = data;
+  const {now, daily, lines, unit, measure = 'delta', marker: nowMarker} = data;
+  let {start, end} = data;
   const axis = data.axis && AXES[data.axis.format];
   const scope = wrap.closest('section');
   const readout = scope.querySelector('.hover-readout'), status = scope.querySelector('.hover-status');
@@ -91,12 +92,19 @@ function render(wrap, input) {
   const keys = lines[0].points.filter(p => p[1] !== null);
   const heldAt = t => keys.findLast(p => p[0] <= t)?.[0] ?? keys[0][0];
   let width = 0, clear = () => {};
+  const zoom = (from, to) => { start = from; end = to; width = 0; draw(); };
+  const zoomed = () => start !== data.start || end !== data.end;
 
   function draw() {
     const size = Math.floor(wrap.clientWidth);
     if (size === width || size < 120) return;
     width = size;
-    const values = lines.flatMap(l => l.points.map(p => p[1])).filter(v => v !== null);
+    // A zoomed window starts with whatever value was held at its left edge.
+    const visible = l => {
+      const held = l.points.findLast(p => p[0] <= start && p[1] !== null);
+      return [...(held ? [[start, held[1]]] : []), ...l.points.filter(p => p[0] > start && p[0] <= end)];
+    };
+    const values = lines.flatMap(l => visible(l).map(p => p[1])).filter(v => v !== null);
     if (!values.length) { wrap.innerHTML = '<p class="empty">No data yet.</p>'; return; }
     const height = data.height && width >= 400 ? data.height : width < 400 ? 176 : 212, top = nowMarker ? 26 : 11, left = 43, right = width-12, bottom = height-22;
     const min = Math.min(...values, ...(data.zero ? [0] : [])), max = Math.max(...values, ...(data.zero ? [0] : []));
@@ -121,6 +129,9 @@ function render(wrap, input) {
       const every = Math.ceil(days.length/(width<440?4:7)), lastX = x(days.at(-1)+day/2);
       labels = days.map((t,i) => [x(t+day/2), t === Math.floor(now/day)*day ? 'Today' : date.format(t), i])
         .filter(([px,,i]) => i === days.length-1 || (lastX-px >= 49 && i%every === 0));
+    } else if (zoomed()) {
+      const stamp = t => `${date.format(t)} ${clock.format(t)}`;
+      labels = [[left, stamp(start)], [x((start+end)/2), stamp((start+end)/2)], [right, stamp(end)]];
     } else {
       const span = end-start, unitMs = span <= 2*day ? 3_600_000 : day, ago = ms => `${ms/unitMs}${unitMs === day ? 'd' : 'h'} ago`;
       labels = [[left, ago(span)], ...(Number.isInteger(span/2/unitMs) ? [[x(start+span/2), ago(span/2)]] : []), [right, 'Now']];
@@ -130,7 +141,7 @@ function render(wrap, input) {
     if (nowMarker) svg += `<g class="marker"><line x1="${x(nowMarker[0])}" x2="${x(nowMarker[0])}" y1="${top-6}" y2="${bottom}"/><text x="${x(nowMarker[0])}" y="${top-10}" text-anchor="${anchor(x(nowMarker[0]))}">${nowMarker[1]}</text></g>`;
     for (const line of lines) {
       let path = '';
-      for (const [at,v] of line.points) if (v !== null) path += path ? `H${x(at)}V${y(v)}` : `M${x(at)},${y(v)}`;
+      for (const [at,v] of visible(line)) if (v !== null) path += path ? `H${x(at)}V${y(v)}` : `M${x(at)},${y(v)}`;
       if (path) svg += `<path class="hover-line" d="${path}H${right}"${line.color ? ` style="--chart:${line.color}"` : ''}/>`;
     }
     const dots = lines.map(l => `<circle class="hover-dot" r="3.6"${l.color ? ` style="--dot:${l.color}"` : ''}/>`).join('');
@@ -199,7 +210,12 @@ function render(wrap, input) {
       const {drag,x:from,clientX} = gesture;
       gesture = null;
       const px = pointerX(event);
-      if (drag || Math.abs(event.clientX-clientX)>=5) { pinned = true; showRange(from,px,true); }
+      const to = time(Math.max(from,px));
+      if (drag || Math.abs(event.clientX-clientX)>=5) {
+        if (data.zoom && lines.some(l => valueAt(l.points, to, daily) !== null)) zoom(time(Math.min(from,px)), to);
+        else { pinned = true; showRange(from,px,true); }
+      }
+      else if (zoomed()) zoom(data.start, data.end);
       else if (pinned && event.pointerType==='touch') clear();
       else { pinned = !pinned; show(px,true); }
     });
@@ -211,7 +227,7 @@ function render(wrap, input) {
       const index = event.key==='Home' ? 0 : event.key==='End' ? keys.length-1 : active < 0
         ? (event.key==='ArrowLeft'?keys.length-1:0)
         : Math.max(0,Math.min(keys.length-1,active+(event.key==='ArrowLeft'?-1:1)));
-      show(Math.max(left,x(keys[index][0])),true);
+      show(Math.max(left,Math.min(right,x(keys[index][0]))),true);
     });
     plot.addEventListener('blur', () => { if (!pinned) clear(); });
   }

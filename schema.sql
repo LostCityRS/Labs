@@ -9,7 +9,7 @@ CREATE TABLE records (period VARCHAR(3) NOT NULL, type TINYINT NOT NULL, player_
 CREATE TABLE daily_observed (day BIGINT NOT NULL, player_id INT NOT NULL, PRIMARY KEY (day, player_id));
 CREATE TABLE visits (day BIGINT NOT NULL, visitor BINARY(16) NOT NULL, PRIMARY KEY (day, visitor));
 CREATE TABLE online (at BIGINT PRIMARY KEY, players INT NOT NULL);
-CREATE TABLE daily_players (day BIGINT PRIMARY KEY, started_at BIGINT NOT NULL, online INT, sampled_at BIGINT);
+CREATE TABLE daily_players (day BIGINT PRIMARY KEY, started_at BIGINT NOT NULL);
 CREATE TABLE ehp (model VARCHAR(64) NOT NULL, player_id INT NOT NULL, type TINYINT NOT NULL, value DOUBLE NOT NULL, PRIMARY KEY (model, player_id, type), KEY (model, type, value));
 CREATE TABLE similarity (player_id INT NOT NULL, model VARCHAR(96) NOT NULL, at BIGINT NOT NULL, profile JSON NOT NULL, PRIMARY KEY (model, player_id));
 CREATE TABLE character_clans (name VARCHAR(12) PRIMARY KEY, discord_id VARCHAR(20) NOT NULL, clan VARCHAR(16), KEY (discord_id));

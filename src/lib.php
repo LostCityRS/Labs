@@ -43,11 +43,6 @@ function refresh_players(PDO $db, int $at, callable $online): void {
     if (!is_int($count) || $count < 0) throw new RuntimeException('Invalid online player count');
     $db->prepare('INSERT INTO online (at, players) VALUES (?, ?) ON DUPLICATE KEY UPDATE at = VALUES(at)')->execute([$at, $count]);
     error_log("Labs: online sample $count at $at");
-    if ($at - $day < 60000) {
-        $snapshot = $db->prepare('UPDATE daily_players SET online = ?, sampled_at = ? WHERE day = ? AND online IS NULL');
-        $snapshot->execute([$count, $at, $day]);
-        if ($snapshot->rowCount()) error_log("Labs: midnight online snapshot $count at $at");
-    }
 }
 
 function import_once(PDO $db, string $name, array $stats, int $at, bool $logout): int {

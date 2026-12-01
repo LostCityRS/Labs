@@ -117,7 +117,7 @@ function get_data(PDO $db, array $params, int $now, bool $playerChart = false) {
             'similar' => similar_players($db, (int) $id, $now),
         ],
         'online' => [
-            'online' => $fetch('SELECT day AS at, online AS value FROM daily_players WHERE online IS NOT NULL ORDER BY day'),
+            'online' => $fetch('SELECT FLOOR(at / 3600000) * 3600000 AS at, AVG(players) AS value FROM online WHERE at >= ? GROUP BY 1 ORDER BY 1', [$now - PERIODS['30d']]),
             // Late-committing pre-midnight callbacks must not be frozen out of yesterday's count.
             'observed' => $fetch('SELECT d.day AS at, COUNT(o.player_id) AS value FROM daily_players d LEFT JOIN daily_observed o ON o.day = d.day WHERE d.started_at < d.day + 60000 AND d.day < ? GROUP BY d.day ORDER BY d.day', [intdiv($now, 86400000) * 86400000]),
         ],

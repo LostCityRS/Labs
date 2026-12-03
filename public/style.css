@@ -276,3 +276,9 @@ small.week{margin-left:6px;font-size:10px}
 .pk-card header span{font:17px Georgia,serif;color:var(--accent);white-space:nowrap}
 .pk-card .level-grid{grid-auto-flow:column;grid-template:repeat(4,auto)/repeat(2,minmax(0,1fr));gap:3px}
 .pk-card .level-slot{cursor:default}
+.winter .hat-s{position:relative}
+.winter .hat-s::after{content:'';position:absolute;left:calc(50% - 10px);top:calc(.436em - 10px);width:24px;height:19px;background:url('assets/winter/santa-hat.png');image-rendering:pixelated;filter:drop-shadow(2px 2px #000);pointer-events:none}
+.winter .sidebar-heading{position:relative}
+.winter .sidebar-heading::before{content:'';position:absolute;left:0;right:0;top:-4px;height:13px;background:url('assets/winter/snowcap.png') repeat-x}
+.winter .sidebar-heading:nth-of-type(2)::before{background-position-x:-41px}
+.winter .sidebar-heading:nth-of-type(3)::before{background-position-x:-83px}

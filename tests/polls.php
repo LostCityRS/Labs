@@ -11,6 +11,7 @@ foreach ($file['polls'] as $poll) {
 $now = strtotime($file['start'] . ' UTC') * 1000 + 2 * DAY_MS;
 $p = ['slug' => 'x', 'question' => 'A & B?', 'ends_at' => $now + 3 * 86400000 - 1, 'counts' => [113, 44], 'mine' => null, 'options' => [['label' => '10 imps', 'icon' => 'imp.png', 'qty' => 10], ['label' => 'Coins', 'icon' => 'coins_10000.png', 'qty' => 10000000]]];
 $s = ['now' => $now, 'user' => null, 'csrf' => 'anonymous-token'];
+expect(poll_panel($s, null) === '', 'No poll panel is rendered when there is no active poll');
 $html = poll_panel($s, $p);
 expect(!str_contains($html, 'href="/login"') && substr_count($html, 'type="radio"') === 2 && str_contains($html, 'name="csrf" value="anonymous-token"') && str_contains($html, 'Submit vote') && !str_contains($html, '%'), 'Logged-out visitors get a protected voting form without signing in');
 expect(str_contains($html, 'Ends in 3d') && str_contains($html, 'A &amp; B?') && str_contains($html, '<span class="qty ">10</span>') && str_contains($html, '<span class="qty m">10M</span>'), 'Panel shows the escaped question, stack counts and time left');

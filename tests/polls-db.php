@@ -38,19 +38,18 @@ expect(vote($db, ['choice' => '1'] + $ok, $now, '222') === null && vote($db, ['c
 $r = poll_results($db, $now, null);
 expect($r['counts'] === [1, 3] && $r['mine'] === null && poll_results($db, $now, '333')['mine'] === 0, 'Results count each option and only mark the viewer\'s own vote');
 for ($i = 1; $i < $n; $i++) expect(current_poll($db, $start + $i * $week)['slug'] === $slugs[$i], 'Polls run in file order');
-$loop = $start + $n * $week;
-expect(current_poll($db, $loop)['slug'] === $first && poll_results($db, $loop, '111')['counts'] === [1, 3], 'When the list runs out it loops, keeping earlier votes');
-expect(vote($db, ['choice' => '0'] + $ok, $loop, '111') === null && poll_results($db, $loop, '111')['counts'] === [1, 3], 'Someone who already voted cannot vote again on the repeat');
-// Appending a poll mid-loop must neither swap the running poll nor wait behind the repeats.
-$appended = sys_get_temp_dir() . '/labs-polls-appended.json';
+$exhausted = $start + $n * $week;
+expect(poll_results($db, $exhausted, '111') === null && current_poll($db, $exhausted + $week) === null, 'No poll runs after the last one ends');
+expect(vote($db, $ok, $exhausted, '111') === 'InvalidArgumentException', 'Expired polls reject votes when the queue is empty');
+$appended = $sessions . '/polls.json';
 file_put_contents($appended, json_encode(['polls' => [...$file['polls'], ['slug' => 'new-poll'] + $file['polls'][0]]] + $file));
-expect(current_poll($db, $loop + DAY_MS, $appended)['slug'] === $first, 'Adding a poll must not change the poll already running');
-expect(current_poll($db, $loop + $week, $appended)['slug'] === 'new-poll', 'A new poll runs next, before older polls repeat');
-expect(current_poll($db, $loop + 2 * $week, $appended)['slug'] === $slugs[1], 'Then the longest-rested poll repeats');
-file_put_contents($appended, json_encode(['polls' => array_slice($file['polls'], 2)] + $file));
-try {current_poll($db, $loop + 2 * $week, $appended); throw new LogicException('Removing the running poll must fail explicitly');}
-catch (RuntimeException $e) {expect(str_contains($e->getMessage(), "{$slugs[1]} is running this week"), 'The error must name the missing running poll');}
+expect(current_poll($db, $exhausted - 1, $appended)['slug'] === $slugs[$n - 1], 'Adding a poll must not change the poll already running');
+expect(current_poll($db, $exhausted + DAY_MS, $appended)['slug'] === 'new-poll', 'A new poll can fill the current empty week');
+expect(current_poll($db, $exhausted + $week, $appended) === null, 'The poll queue runs out again after the new poll ends');
+try {current_poll($db, $exhausted + DAY_MS); throw new LogicException('Removing the running poll must fail explicitly');}
+catch (RuntimeException $e) {expect(str_contains($e->getMessage(), 'new-poll is running this week'), 'The error must name the missing running poll');}
+unlink($appended);
 $db->prepare('INSERT INTO poll_votes VALUES (?, ?, ?, ?)')->execute([$first, '444', 5, $now]);
 try {poll_results($db, $now, null); throw new LogicException('Votes for a removed option must fail explicitly');}
 catch (RuntimeException $e) {expect(str_contains($e->getMessage(), 'missing option 5'), 'The error must name the missing option');}
-echo "Polls DB: anonymous/session/account voting, duplicate/CSRF/option/week rejection, results, scheduled rotation, looping, mid-loop additions and removal errors passed\n";
+echo "Polls DB: anonymous/session/account voting, duplicate/CSRF/option/week rejection, results, scheduling, exhaustion, additions and removal errors passed\n";

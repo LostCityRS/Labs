@@ -2,7 +2,6 @@
 const POLL_MS = 7 * DAY_MS;
 
 // Each UTC week from "start" gets one poll, recorded the first time that week is viewed, so editing polls.json never swaps a running poll.
-// Unplayed polls go first in file order, then the longest-rested one repeats; votes are keyed by slug, so a repeat keeps its history.
 // Never reorder an existing poll's options: votes store the option's position.
 function current_poll(PDO $db, int $now, string $path = __DIR__ . '/polls.json'): ?array {
     $file = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
@@ -12,11 +11,12 @@ function current_poll(PDO $db, int $now, string $path = __DIR__ . '/polls.json')
     $polls = array_column($file['polls'], null, 'slug');
     $slug = fetch_rows($db, 'SELECT poll FROM poll_weeks WHERE week_at = ?', [$week])[0]['poll'] ?? null;
     if ($slug === null) {
-        $ran = array_column(fetch_rows($db, 'SELECT poll, MAX(week_at) AS at FROM poll_weeks GROUP BY poll'), 'at', 'poll');
-        $next = array_keys($polls);
-        usort($next, fn($a, $b) => ($ran[$a] ?? -1) <=> ($ran[$b] ?? -1));
-        $db->prepare('INSERT INTO poll_weeks (week_at, poll) VALUES (?, ?) ON DUPLICATE KEY UPDATE week_at = week_at')->execute([$week, $next[0]]);
-        error_log("Labs: poll {$next[0]} scheduled for week $week");
+        $ran = array_column(fetch_rows($db, 'SELECT DISTINCT poll FROM poll_weeks WHERE week_at <> ?', [$week]), 'poll');
+        $next = array_key_first(array_diff_key($polls, array_flip($ran)));
+        if ($next === null) return null;
+        $insert = $db->prepare('INSERT INTO poll_weeks (week_at, poll) VALUES (?, ?) ON DUPLICATE KEY UPDATE week_at = week_at');
+        $insert->execute([$week, $next]);
+        if ($insert->rowCount()) error_log("Labs: poll $next scheduled for week $week");
         return current_poll($db, $now, $path); // re-read, so a concurrent first view cannot show a different poll
     }
     return ($polls[$slug] ?? throw new RuntimeException("Poll $slug is running this week but missing from polls.json")) + ['ends_at' => $week + POLL_MS];

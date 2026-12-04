@@ -64,13 +64,17 @@ export function windowLength(from, to, daily, measure) {
   return `${Math.floor(to/day)-Math.floor(from/day)+(measure === 'sum' ? 1 : 0)}d`;
 }
 
-const significant = new Intl.NumberFormat('en-GB', {maximumSignificantDigits:2});
 const hour = x => `${String(x).padStart(2,'0')}:00`;
-const percent = x => `${significant.format(10**(x-2))}%`;
-// Non-time x axes; x is the hour, or log10 of the top percentile plus 2.
+const count = new Intl.NumberFormat('en-GB');
+const rank = (x, total) => Math.round(10**(x-2)/100*total);
+// Non-time x axes; x is the hour, or log10 of the top percentile plus 2 out of `total` ranked players.
 export const AXES = {
   hour: {one: x => `${hour(x)} UTC`, range: (a,b) => `${hour(a)}–${hour(b)} UTC`},
-  percentile: {one: x => `Top ${percent(x)}`, range: (a,b) => `Top ${percent(a)}–${percent(b)}`},
+  players: {
+    one: (x, total) => { const n = rank(x, total); return `<b>${count.format(n)} player${n === 1 ? '' : 's'}</b>`; },
+    // A range starts after the player held at its left edge, matching the share gained across it.
+    range: (a, b, total) => { const from = rank(a, total)+1, to = rank(b, total); return `<b>${from > to ? 'No players' : from === to ? `Player ${count.format(to)}` : `Players ${count.format(from)}–${count.format(to)}`}</b>`; },
+  },
 };
 
 const date = new Intl.DateTimeFormat('en-GB', {timeZone:'UTC', day:'numeric', month:'short'});
@@ -161,7 +165,7 @@ function render(wrap, input) {
     function show(px, announce = false) {
       const t = time(px);
       const values = lines.map(l => valueAt(l.points, t, daily));
-      const when = axis ? axis.one(heldAt(t)) : daily ? date.format(t) : `${date.format(t)} ${clock.format(t)} UTC`;
+      const when = axis ? axis.one(heldAt(t), data.axis.total) : daily ? date.format(t) : `${date.format(t)} ${clock.format(t)} UTC`;
       active = keys.findLastIndex(p => p[0] <= t);
       range.setAttribute('visibility','hidden');
       marker.setAttribute('visibility','visible');
@@ -171,21 +175,23 @@ function render(wrap, input) {
         circles[i].setAttribute('visibility',v===null?'hidden':'inherit');
       });
       marker.toggleAttribute('data-pinned',pinned);
-      readout.innerHTML = `${when} · ${items(values, format)}`;
+      readout.innerHTML = `${when} · ${items(values, format)}${data.suffix ?? ''}`;
       if (announce) status.textContent = readout.textContent;
     }
     function showRange(a, b, announce = false) {
       const from = time(Math.min(a,b)), to = time(Math.max(a,b));
       const values = lines.map(l => windowValue(l.points, from, to, daily, measure));
-      const length = axis ? axis.range(heldAt(from), heldAt(to)) : windowLength(from, to, daily, measure);
+      const length = axis ? axis.range(heldAt(from), heldAt(to), data.axis.total) : windowLength(from, to, daily, measure);
       const sameDay = Math.floor(from/day) === Math.floor(to/day);
       const fromLabel = daily ? date.format(from) : `${date.format(from)} ${clock.format(from)}`;
       const toLabel = daily ? date.format(to) : `${sameDay ? '' : date.format(to)+' '}${clock.format(to)}`;
       marker.setAttribute('visibility','hidden');
       range.setAttribute('x',Math.min(a,b)); range.setAttribute('width',Math.abs(b-a));
       range.setAttribute('visibility','visible');
-      readout.innerHTML = `<span class="hover-window" title="${fromLabel}–${toLabel} UTC">${items(values, formatWindow)} <span class="chart-item">${length === '<1m' ? '&lt;1m' : length}</span></span>`;
-      if (announce) status.textContent = `${fromLabel} to ${toLabel} UTC, ${readout.textContent}`;
+      // A suffixed value is a share of the labelled players, so it reads label first like a single point.
+      if (data.suffix) readout.innerHTML = `${length} · ${items(values, format)}${data.suffix}`;
+      else readout.innerHTML = `<span class="hover-window" title="${fromLabel}–${toLabel} UTC">${items(values, formatWindow)} <span class="chart-item">${length === '<1m' ? '&lt;1m' : length}</span></span>`;
+      if (announce) status.textContent = axis ? readout.textContent : `${fromLabel} to ${toLabel} UTC, ${readout.textContent}`;
     }
     function pointerX(event) {
       const bounds = plot.getBoundingClientRect();

@@ -38,12 +38,17 @@ assert.equal(windowLength(start+5, start+3*day+5, true, 'sum'), '4d');
 assert.equal(windowValue(days, start+5, start+day+5, true, 'delta'), 2);
 assert.equal(windowLength(start+5, start+day+5, true, 'delta'), '1d');
 assert.equal(windowValue(days, start+5, start+2*day+5, true, 'delta'), null);
-// Hour buckets and log-scale percentiles read as labels, not times.
+// Hour buckets and log-scale ranks read as labels, not times.
 assert.equal(AXES.hour.one(9), '09:00 UTC');
 assert.equal(AXES.hour.range(6,14), '06:00–14:00 UTC');
-assert.equal(AXES.percentile.one(2), 'Top 1%');
-assert.equal(AXES.percentile.range(Math.log10(0.5)+2, 3), 'Top 0.5%–10%');
+const at = rank => Math.log10(rank/12689*100)+2;
+assert.equal(AXES.players.one(at(1), 12689), '<b>1 player</b>');
+assert.equal(AXES.players.one(at(350), 12689), '<b>350 players</b>');
+assert.equal(AXES.players.one(4, 12689), '<b>12,689 players</b>');
+assert.equal(AXES.players.range(at(111), at(1177), 12689), '<b>Players 112–1,177</b>');
+assert.equal(AXES.players.range(at(1), at(2), 12689), '<b>Player 2</b>');
+assert.equal(AXES.players.range(at(1), at(1), 12689), '<b>No players</b>');
 const hours = [[0,100],[1,120],[23,90]];
 assert.equal(valueAt(hours, 5.5, false), 120);
 assert.equal(windowValue(hours, 0.3, 23.9, false, 'delta'), -10);
-console.log('Charts: hour and percentile axes, player baselines, UTC buckets, held and daily readings, window sums, changes and durations passed');
+console.log('Charts: hour and player-rank axes, player baselines, UTC buckets, held and daily readings, window sums, changes and durations passed');

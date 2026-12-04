@@ -38,8 +38,10 @@ function online_by_hour(PDO $db): array {
 }
 
 // XP gained per skill for xp rows in [$from, $to); a skill's first observation has no previous value and adds nothing.
+// XP never decreases, so each player's gains telescope to their highest value minus the last one before $from;
+// one lookup per player and skill instead of one per row keeps /stats fast.
 function xp_gained(PDO $db, int $from, int $to): array {
-    return array_map('floatval', array_column(fetch_rows($db, 'SELECT x.type, SUM(x.value - (SELECT p.value FROM xp p WHERE p.player_id = x.player_id AND p.type = x.type AND p.at < x.at ORDER BY p.at DESC LIMIT 1)) / 10 AS gain FROM xp x WHERE x.type > 0 AND x.at >= ? AND x.at < ? GROUP BY x.type', [$from, $to]), 'gain', 'type'));
+    return array_map('floatval', array_column(fetch_rows($db, 'SELECT t.type, SUM(t.hi - COALESCE((SELECT p.value FROM xp p WHERE p.player_id = t.player_id AND p.type = t.type AND p.at < ? ORDER BY p.at DESC LIMIT 1), t.lo)) / 10 AS gain FROM (SELECT player_id, type, MAX(value) AS hi, MIN(value) AS lo FROM xp WHERE type > 0 AND at >= ? AND at < ? GROUP BY player_id, type) t GROUP BY t.type', [$from, $from, $to]), 'gain', 'type'));
 }
 
 // Freezes each finished UTC day once; type 0 holds the day's total and marks the day as done.

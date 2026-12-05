@@ -44,12 +44,12 @@ export function rateP75(steps) {
 }
 
 // Player history arrives as raw snapshots; every other chart is already a display-unit series.
-function playerChart({samples, start, now, days, mode, server}) {
+function playerChart({samples, start, now, days, mode}) {
   if (mode === 'rate') {
     const steps = xpRates(samples, start, now);
     const points = steps.map(s => [s.from, s.rate]);
     if (steps.length) points.push([steps.at(-1).to, 0]);
-    return {name:'XP per hour', unit:'XP/hr', zero:true, zoom:true, start, now, end:now, steps, server, compact:true, fill:true, lines:[{points}]};
+    return {name:'XP per hour', unit:'XP/hr', zero:true, zoom:true, start, now, end:now, steps, compact:true, fill:true, lines:[{points}]};
   }
   const {points, baseline} = xpSeries({samples, start, now, days});
   const values = points.map(p => [p.at, p.running === null ? null : p.running/10]);
@@ -179,7 +179,6 @@ function render(wrap, input) {
       const rate = rateP75(data.steps.filter(s => s.from >= start && s.to <= end));
       if (rate !== null) svg += `<g class="marker"><line x1="${left}" x2="${right}" y1="${y(rate)}" y2="${y(rate)}"/></g>`;
       scope.querySelector('.rate-summary').innerHTML = rate === null ? 'No training in this window.' : `p75: <b class="gain">${withUnit(number(rate))}</b>`;
-      scope.querySelector('.rate-summary').innerHTML += ` · Server p75: ${data.server === null ? 'no data' : `<b>${withUnit(number(data.server))}</b>`}`;
     }
     const dots = lines.map(l => `<circle class="hover-dot" r="3.6"${l.color ? ` style="--dot:${l.color}"` : ''}/>`).join('');
     wrap.innerHTML = svg + `<rect class="hover-range" y="${top}" height="${bottom-top}" visibility="hidden"/><g class="hover-marker" visibility="hidden"><line class="hover-guide" y1="${top}" y2="${bottom}"/>${dots}</g><rect class="hover-hit" x="${left}" y="${top}" width="${right-left}" height="${bottom-top}"/></svg>`;

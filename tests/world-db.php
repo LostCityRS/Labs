@@ -23,20 +23,17 @@ if ($stats['today'] !== 300.0 || $stats['week'] !== 500.0 || end($stats['daily']
 try {world_stats($db, $day + DAY_MS + 400000); throw new LogicException('An unfrozen day after the grace period must fail');}
 catch (RuntimeException $e) {if (!str_contains($e->getMessage(), 'no frozen world XP')) throw $e;}
 $db->rollBack();
-// Same samples as the XP/hr case in chart.mjs, so server and player p75s agree; a far-future window sees only these rows.
+// Same samples as the XP/hr case in chart.mjs; a far-future window sees only these rows.
 $now = 4102444800000 + 7 * 3600000; $hr = 3600000; $base = $now - DAY_MS - $hr / 2;
 // Overall matches Strength except in the last gap, where another skill earned most of the XP.
 foreach ([[0, 0, 0], [$hr / 2, 150000, 150000], [$hr, 150000, 150000], [2 * $hr, 450000, 450000], [5 * $hr, 480000, 480000], [5 * $hr + $hr / 4, 505000, 605000]] as [$at, $value, $overall]) $db->prepare('INSERT INTO xp VALUES (999999, 3, ?, 1, ?), (999999, 0, ?, 1, ?)')->execute([$base + $at, $value, $base + $at, $overall]);
 try {
-    refresh_xp_rates($db, $now);
-    $rates = fetch_rows($db, "SELECT type, p75 FROM xp_rates WHERE period = '24h' AND type = 3");
-    if ($rates !== [['type' => 3, 'p75' => 30000.0]]) throw new RuntimeException('Server p75 must use the same gaps as the player chart; got ' . json_encode($rates));
-    // Over 30 days the gap ending at the 24h boundary also counts; every sample is level 1, so all land in Strength's first guide bracket.
+    refresh_xp_brackets($db, $now);
+    // Every sample is level 1, so all land in Strength's first guide bracket.
     $brackets = fetch_rows($db, 'SELECT * FROM xp_brackets');
     if ($brackets !== [['type' => 3, 'min_level' => 1, 'p10' => 30000.0, 'p25' => 30000.0, 'p50' => 30000.0, 'p75' => 30000.0, 'p90' => 30000.0, 'p99' => 30000.0, 'hours' => 1.5, 'players' => 1]]) throw new RuntimeException('Guide brackets must hold the time-weighted spread of gaps where the skill earned most of the XP; got ' . json_encode($brackets));
 } finally {
     $db->exec('DELETE FROM xp WHERE player_id = 999999');
-    $db->exec('DELETE FROM xp_rates');
     $db->exec('DELETE FROM xp_brackets');
 }
-echo "World XP: gains in a window, the unfrozen day after midnight and server XP/hr p75 and guide brackets passed\n";
+echo "World XP: gains in a window, the unfrozen day after midnight and XP/hr guide brackets passed\n";

@@ -78,25 +78,15 @@ function xp_brackets(PDO $db, int $now): array {
     return $query->fetchAll();
 }
 
-function refresh_xp_rates(PDO $db, int $now): void {
+function refresh_xp_brackets(PDO $db, int $now): void {
     $started = microtime(true);
-    $p75 = $db->prepare('SELECT type, MIN(rate) AS p75 FROM (SELECT type, rate, SUM(ms) OVER (PARTITION BY type ORDER BY rate) AS cum, SUM(ms) OVER (PARTITION BY type) AS total FROM ' . XP_GAPS . ' s) c WHERE cum >= 0.75 * total GROUP BY type');
-    $rates = [];
-    foreach (array_keys(PERIODS) as $period) {
-        $start = player_xp_start($period, $now);
-        $p75->execute([$start - 3600000, $start, $now]);
-        $rates[$period] = $p75->fetchAll(PDO::FETCH_KEY_PAIR);
-    }
     $brackets = xp_brackets($db, $now);
-    transaction($db, 'refreshing XP rates', function () use ($db, $rates, $brackets) {
-        $db->exec('DELETE FROM xp_rates');
-        $insert = $db->prepare('INSERT INTO xp_rates (period, type, p75) VALUES (?, ?, ?)');
-        foreach ($rates as $period => $types) foreach ($types as $type => $rate) $insert->execute([$period, $type, $rate]);
+    transaction($db, 'refreshing XP brackets', function () use ($db, $brackets) {
         $db->exec('DELETE FROM xp_brackets');
         $insert = $db->prepare('INSERT INTO xp_brackets (type, min_level, p10, p25, p50, p75, p90, p99, hours, players) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
         foreach ($brackets as $b) $insert->execute(array_values($b));
     });
-    error_log('Labs: refreshed XP rates, seconds=' . round(microtime(true) - $started, 2));
+    error_log('Labs: refreshed XP brackets, seconds=' . round(microtime(true) - $started, 2));
 }
 
 // XP per skill for the 7 days before the current 7-day window, or null until all of them are frozen.

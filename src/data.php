@@ -116,7 +116,6 @@ function get_data(PDO $db, array $params, int $now, bool $playerChart = false) {
             'records' => $fetch('SELECT * FROM (SELECT r.period, r.type, r.gain, r.start_at, r.end_at, (SELECT COUNT(*) + 1 FROM records o WHERE o.period = r.period AND o.type = r.type AND o.gain > r.gain) AS place FROM records r WHERE r.player_id = ?) t WHERE place <= 5 ORDER BY place, type, period', [$id]),
             'ehp' => ehp_scores($db, (int) $id),
             'ehp_model' => ehp_model()['id'],
-            'server_rate' => $fetch('SELECT p75 FROM xp_rates WHERE period = ? AND type = ?', [$period, $type])[0]['p75'] ?? null,
             'similar' => similar_players($db, (int) $id, $now),
         ],
         'online' => [

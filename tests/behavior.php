@@ -53,19 +53,19 @@ foreach (['/records' => 'achievements', '/records/rank' => 'rank', '/records/Ove
 $s = page_state('/player/tm', ['skill' => 'Prayer', 'period' => '7d', 'unrelated' => 'ignored'], $now);
 expect($s['share'] === '/player/tm?skill=Prayer&period=7d', 'Sharing must retain selected filters without exporting unrelated parameters');
 $history = [['type'=>0, 'at'=>$now, 'value'=>1100], ['type'=>6, 'at'=>$now, 'value'=>200]];
-$chart = player_xp_chart($s, $history, null);
+$chart = player_xp_chart($s, $history);
 preg_match('/data-chart="([^"]+)"/', $chart, $payload);
 $chartData = json_decode(html_entity_decode($payload[1], ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR);
 expect($chartData === ['samples'=>[[$now,200]], 'start'=>strtotime('2026-11-05 UTC') * 1000, 'now'=>$now, 'days'=>7], 'Player XP chart must use only the selected skill and six previous UTC days plus today');
 expect(player_xp_start('24h', $now) === $now - DAY_MS, '24h must remain rolling');
 $s = page_state('/player/tm', ['skill' => 'Prayer', 'period' => '7d', 'chart' => 'rate'], $now);
-preg_match('/data-chart="([^"]+)"/', $chart = player_xp_chart($s, $history, 18481.1), $payload);
-expect(array_intersect_key(json_decode(html_entity_decode($payload[1], ENT_QUOTES), true), ['mode' => 1, 'server' => 1]) === ['mode' => 'rate', 'server' => 18481.1] && str_contains($chart, '?period=30d&amp;skill=Prayer&amp;chart=rate') && str_contains($chart, 'name="chart" value="rate"'), 'XP/hr must survive period and skill changes');
+preg_match('/data-chart="([^"]+)"/', $chart = player_xp_chart($s, $history), $payload);
+expect(json_decode(html_entity_decode($payload[1], ENT_QUOTES), true)['mode'] === 'rate' && str_contains($chart, '?period=30d&amp;skill=Prayer&amp;chart=rate') && str_contains($chart, 'name="chart" value="rate"'), 'XP/hr must survive period and skill changes');
 try {page_state('/player/tm', ['chart' => 'bogus'], $now); expect(false, 'Unknown charts must be rejected');} catch (InvalidArgumentException) {}
 preg_match('/data-chart="([^"]+)"/', chart([['points' => [['at' => DAY_MS, 'value' => 5], ['at' => 3 * DAY_MS, 'value' => 7.5]]]], 'World XP', 'XP', $s, true, ['measure' => 'sum']), $payload);
 $chartData = json_decode(html_entity_decode($payload[1], ENT_QUOTES), true, flags: JSON_THROW_ON_ERROR);
 expect($chartData['start'] === DAY_MS && $chartData['end'] === 4 * DAY_MS && $chartData['measure'] === 'sum' && $chartData['lines'][0]['points'] === [[DAY_MS, 5], [3 * DAY_MS, 7.5]], 'Daily charts must cover whole UTC days and keep their window measure');
-$player = ['stats' => [['type' => 0, 'at' => $now, 'rank' => 1112, 'level' => 500, 'value' => 10000, 'gain' => 0]], 'history' => [], 'levels' => [], 'records' => [], 'similar' => [], 'server_rate' => null];
+$player = ['stats' => [['type' => 0, 'at' => $now, 'rank' => 1112, 'level' => 500, 'value' => 10000, 'gain' => 0]], 'history' => [], 'levels' => [], 'records' => [], 'similar' => []];
 $html = player_view($s + ['clans' => []], $player);
 expect(str_contains($html, 'href="https://2004.lostcity.rs/hiscores?category=0&amp;rank=1112"') && str_contains($html, '>1,112</a>'), 'The overall rank must link to the official rank search with an unformatted rank');
 $player['stats'][0]['type'] = 1;

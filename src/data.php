@@ -42,6 +42,8 @@ function page_state(string $uri, array $params, int $now): array {
     if ($type === false || ($view === 'guides' && $type === 0)) throw new InvalidArgumentException("Unknown skill: $skill");
     if ($view === 'hiscores' && $type !== 0) throw new InvalidArgumentException('Hiscores use overall views, not individual skills');
     $name = $view === 'player' ? safe_name($parts[1]) : '';
+    $chart = $view === 'player' ? parameter($params, 'chart', 'xp') : 'xp';
+    if (!in_array($chart, ['xp', 'rate'], true)) throw new InvalidArgumentException("Unknown chart: $chart");
     $section = $view === 'records' ? parameter($params, 'section', $rankPage ? 'rank' : (isset($parts[1]) || array_key_exists('skill', $params) ? 'xp' : 'achievements')) : null;
     if ($view === 'records' && !in_array($section, ['achievements', 'rank', 'xp'], true)) throw new InvalidArgumentException('Unknown records section');
     $canonical = match ($view) {'home' => '/', 'player' => '/player/' . $name . (isset($parts[2]) ? '/' . $skill : ''), 'records' => match ($section) {'achievements' => '/records', 'rank' => '/records/rank', 'xp' => '/records/' . $skill}, 'guides' => '/guides/ehp', 'clans' => '/clans' . ($clan === null ? '' : '/' . $clan), default => '/' . $view};
@@ -53,9 +55,9 @@ function page_state(string $uri, array $params, int $now): array {
     }
     $query = http_build_query($params);
     // Shared links must identify the selected view, not the unfiltered default.
-    $shareQuery = http_build_query(array_intersect_key($params, array_flip(['period', 'skill', 'section', 'board', 'account', 'metric', 'scale', 'day', 'hide', 'page', 'combat'])));
+    $shareQuery = http_build_query(array_intersect_key($params, array_flip(['period', 'skill', 'section', 'board', 'account', 'metric', 'scale', 'day', 'hide', 'page', 'combat', 'chart'])));
     $share = $canonical . ($shareQuery === '' ? '' : '?' . $shareQuery);
-    return compact('view', 'period', 'skill', 'type', 'name', 'now', 'canonical', 'clan', 'section', 'share', 'query') + ($view === 'hiscores' ? hiscore_options($params) : []) + ($view === 'clans' ? clan_options($params, $clan === null) : []) + ($view === 'stats' ? online_options($params) : []) + ($view === 'pkers' ? ['combat' => pker_combat($params)] : []);
+    return compact('view', 'period', 'skill', 'type', 'name', 'chart', 'now', 'canonical', 'clan', 'section', 'share', 'query') + ($view === 'hiscores' ? hiscore_options($params) : []) + ($view === 'clans' ? clan_options($params, $clan === null) : []) + ($view === 'stats' ? online_options($params) : []) + ($view === 'pkers' ? ['combat' => pker_combat($params)] : []);
 }
 
 function fetch_rows(PDO $db, string $sql, array $args = []): array {
@@ -114,6 +116,7 @@ function get_data(PDO $db, array $params, int $now, bool $playerChart = false) {
             'records' => $fetch('SELECT * FROM (SELECT r.period, r.type, r.gain, r.start_at, r.end_at, (SELECT COUNT(*) + 1 FROM records o WHERE o.period = r.period AND o.type = r.type AND o.gain > r.gain) AS place FROM records r WHERE r.player_id = ?) t WHERE place <= 5 ORDER BY place, type, period', [$id]),
             'ehp' => ehp_scores($db, (int) $id),
             'ehp_model' => ehp_model()['id'],
+            'server_rate' => $fetch('SELECT p75 FROM xp_rates WHERE period = ? AND type = ?', [$period, $type])[0]['p75'] ?? null,
             'similar' => similar_players($db, (int) $id, $now),
         ],
         'online' => [

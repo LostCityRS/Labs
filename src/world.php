@@ -60,6 +60,24 @@ function refresh_world_xp(PDO $db, int $now): void {
     }
 }
 
+// Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length.
+function refresh_xp_rates(PDO $db, int $now): void {
+    $started = microtime(true);
+    $p75 = $db->prepare('SELECT type, MIN(rate) AS p75 FROM (SELECT type, rate, SUM(ms) OVER (PARTITION BY type ORDER BY rate) AS cum, SUM(ms) OVER (PARTITION BY type) AS total FROM (SELECT type, at - prev_at AS ms, (value - prev_value) / 10 / ((at - prev_at) / 3600000) AS rate FROM (SELECT type, at, value, LAG(at) OVER w AS prev_at, LAG(value) OVER w AS prev_value FROM xp WHERE at >= ? WINDOW w AS (PARTITION BY player_id, type ORDER BY at)) g WHERE at > ? AND at <= ? AND at - prev_at <= 3600000 AND value > prev_value) s) c WHERE cum >= 0.75 * total GROUP BY type');
+    $rates = [];
+    foreach (array_keys(PERIODS) as $period) {
+        $start = player_xp_start($period, $now);
+        $p75->execute([$start - 3600000, $start, $now]);
+        $rates[$period] = $p75->fetchAll(PDO::FETCH_KEY_PAIR);
+    }
+    transaction($db, 'refreshing XP rates', function () use ($db, $rates) {
+        $db->exec('DELETE FROM xp_rates');
+        $insert = $db->prepare('INSERT INTO xp_rates (period, type, p75) VALUES (?, ?, ?)');
+        foreach ($rates as $period => $types) foreach ($types as $type => $rate) $insert->execute([$period, $type, $rate]);
+    });
+    error_log('Labs: refreshed XP rates, seconds=' . round(microtime(true) - $started, 2));
+}
+
 // XP per skill for the 7 days before the current 7-day window, or null until all of them are frozen.
 function previous_week(PDO $db, int $today): ?array {
     $from = $today - 13 * DAY_MS; $to = $today - 6 * DAY_MS;

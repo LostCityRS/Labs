@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const js = readFileSync(new URL('../public/chart.js', import.meta.url));
-const {xpSeries, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
+const {xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
 const day = 86_400_000;
 const start = 10 * day;
 const samples = [[start-2000, 999900], [start-1000, 1000000], [start, 1000500], [start+3000, 1008300], [start+2*day, 1010000]];
@@ -51,4 +51,11 @@ assert.equal(AXES.players.range(at(1), at(1), 12689), '<b>No players</b>');
 const hours = [[0,100],[1,120],[23,90]];
 assert.equal(valueAt(hours, 5.5, false), 120);
 assert.equal(windowValue(hours, 0.3, 23.9, false, 'delta'), -10);
-console.log('Charts: hour and player-rank axes, player baselines, UTC buckets, held and daily readings, window sums, changes and durations passed');
+// Gaps over an hour are mostly offline; p75 is weighted by each gap's length.
+const hr = 3_600_000;
+const rates = xpRates([[0,0],[hr/2,150000],[hr,150000],[2*hr,450000],[5*hr,480000],[5*hr+hr/4,505000]], hr/2, 6*hr);
+assert.deepEqual(rates.map(r => [r.rate, r.steady]), [[0,false],[30000,true],[1000,false],[10000,true]]);
+assert.equal(rateP75(rates), 30000);
+assert.equal(rateP75([rates[3], {...rates[1], rate:20000}]), 20000);
+assert.equal(rateP75(rates.filter(r => !r.steady)), null);
+console.log('Charts: XP/hr steady training, hour and player-rank axes, player baselines, UTC buckets, held and daily readings, window sums, changes and durations passed');

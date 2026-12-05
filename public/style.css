@@ -79,7 +79,6 @@ thead th{color:var(--muted);font-size:10px}
 th:first-child,.word-column{text-align:left}
 tbody tr:nth-child(2n){background:var(--stripe)}
 tbody tr:last-child>*{border-bottom:0}
-.current-skill{color:var(--heading);font-weight:600}
 .detail-grid>*,.home-grid>*{min-width:0}
 .detail-grid>aside{display:flex;flex-direction:column}
 .detail-grid .similar-players{margin-top:auto}
@@ -282,3 +281,6 @@ small.week{margin-left:6px;font-size:10px}
 .winter .sidebar-heading::before{content:'';position:absolute;left:0;right:0;top:-4px;height:13px;background:url('assets/winter/snowcap.png') repeat-x}
 .winter .sidebar-heading:nth-of-type(2)::before{background-position-x:-41px}
 .winter .sidebar-heading:nth-of-type(3)::before{background-position-x:-83px}
+.chart-controls{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:12px}
+.rate-summary{margin:6px 0 0;font-size:12px}
+.hover-area{fill:var(--chart);fill-opacity:.5}

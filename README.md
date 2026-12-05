@@ -19,6 +19,10 @@ For an installation predating Similar players, create the `similarity` table usi
 
 Run `php src/refresh.php --similar` with the normal database environment before serving an updated similarity model or EHP rates. Incompatible projections fail with the rebuild command rather than serving an old ranking. Callbacks update each account, and the regular refresh job advances recent training windows hourly.
 
+## XP per hour
+
+For an installation predating XP/hr, create the `xp_rates` table using its definition in the schema. The hourly refresh fills it with each skill's server-wide p75; until then player pages show "Server p75: no data".
+
 ## Labs visitors
 
 For an existing installation, create the `visits` table using its definition in the schema before deploying visitor tracking. `/stats` counts distinct local-storage IDs, not people; only a UTC day and browser ID are retained. On `/hit`, HTTP 204 means accepted (possibly a repeat ID), and HTTP 200 with `X-Labs-Visit: crawler` means filtered without a write. Unknown automation can still count. Headline totals and returning visitors use the filtered baseline only; legacy data cannot be retroactively filtered. Returning visitors compares the last seven UTC days (including today) with the preceding seven, after 14 full days of filtered tracking.

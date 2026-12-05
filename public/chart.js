@@ -23,8 +23,34 @@ export function xpSeries({samples, start, now, days}) {
   return {points,baseline};
 }
 
+const hourMs = 3_600_000;
+// Snapshots only arrive at logout, so every gap includes the time offline before that session;
+// gaps over an hour are mostly offline time, so only shorter ones count as steady training.
+export function xpRates(samples, start, now) {
+  const steps = [];
+  for (let i = 1; i < samples.length; i++) {
+    const [from, before] = samples[i-1], [to, after] = samples[i], rate = (after-before)/10/((to-from)/hourMs);
+    if (to > start && to <= now) steps.push({from, to, rate, steady:rate > 0 && to-from <= hourMs});
+  }
+  return steps;
+}
+
+// Weighted by time, so a three-minute gap counts for less than an hour-long one.
+export function rateP75(steps) {
+  const steady = steps.filter(s => s.steady).sort((a,b) => a.rate-b.rate);
+  const total = steady.reduce((sum,s) => sum+s.to-s.from, 0);
+  let seen = 0;
+  return steady.find(s => (seen += s.to-s.from) >= total*0.75)?.rate ?? null;
+}
+
 // Player history arrives as raw snapshots; every other chart is already a display-unit series.
-function playerChart({samples, start, now, days}) {
+function playerChart({samples, start, now, days, mode, server}) {
+  if (mode === 'rate') {
+    const steps = xpRates(samples, start, now);
+    const points = steps.map(s => [s.from, s.rate]);
+    if (steps.length) points.push([steps.at(-1).to, 0]);
+    return {name:'XP per hour', unit:'XP/hr', zero:true, zoom:true, start, now, end:now, steps, server, compact:true, fill:true, lines:[{points}]};
+  }
   const {points, baseline} = xpSeries({samples, start, now, days});
   const values = points.map(p => [p.at, p.running === null ? null : p.running/10]);
   if (!days && baseline && (!values.length || values[0][0] > start)) values.unshift([start, 0]);
@@ -88,7 +114,7 @@ function render(wrap, input) {
   const axis = data.axis && AXES[data.axis.format];
   const scope = wrap.closest('section');
   const readout = scope.querySelector('.hover-readout'), status = scope.querySelector('.hover-status');
-  const number = (v, sign) => new Intl.NumberFormat('en-GB', {maximumFractionDigits:data.decimals ?? 0, signDisplay:sign ? 'exceptZero' : 'auto'}).format(v);
+  const number = (v, sign) => data.compact ? compact.format(v) : new Intl.NumberFormat('en-GB', {maximumFractionDigits:data.decimals ?? 0, signDisplay:sign ? 'exceptZero' : 'auto'}).format(v);
   const withUnit = n => unit === '%' ? `${n}%` : `${n} ${unit}`;
   const format = v => v === null ? 'No data' : withUnit(number(v, data.signed));
   const formatWindow = v => v === null ? 'No data' : unit === 'XP' ? `${number(v, true)}xp` : withUnit(number(v, true));
@@ -138,7 +164,7 @@ function render(wrap, input) {
       labels = [[left, stamp(start)], [x((start+end)/2), stamp((start+end)/2)], [right, stamp(end)]];
     } else {
       const span = end-start, unitMs = span <= 2*day ? 3_600_000 : day, ago = ms => `${ms/unitMs}${unitMs === day ? 'd' : 'h'} ago`;
-      labels = [[left, ago(span)], ...(Number.isInteger(span/2/unitMs) ? [[x(start+span/2), ago(span/2)]] : []), [right, 'Now']];
+      labels = [[left, ago(Math.round(span/unitMs)*unitMs)], ...(Number.isInteger(span/2/unitMs) ? [[x(start+span/2), ago(span/2)]] : []), [right, 'Now']];
     }
     const anchor = px => px<left+24 ? 'start' : px>right-25 ? 'end' : 'middle';
     for (const [px,text] of labels) svg += `<text x="${px}" y="${height-4}" text-anchor="${anchor(px)}">${text}</text>`;
@@ -146,7 +172,14 @@ function render(wrap, input) {
     for (const line of lines) {
       let path = '';
       for (const [at,v] of visible(line)) if (v !== null) path += path ? `H${x(at)}V${y(v)}` : `M${x(at)},${y(v)}`;
+      if (path && data.fill) svg += `<path class="hover-area" d="${path}H${right}V${y(0)}H${path.slice(1).split(',')[0]}Z"/>`;
       if (path) svg += `<path class="hover-line" d="${path}H${right}"${line.color ? ` style="--chart:${line.color}"` : ''}/>`;
+    }
+    if (data.steps) {
+      const rate = rateP75(data.steps.filter(s => s.from >= start && s.to <= end));
+      if (rate !== null) svg += `<g class="marker"><line x1="${left}" x2="${right}" y1="${y(rate)}" y2="${y(rate)}"/></g>`;
+      scope.querySelector('.rate-summary').innerHTML = rate === null ? 'No training in this window.' : `p75: <b class="gain">${withUnit(number(rate))}</b>`;
+      scope.querySelector('.rate-summary').innerHTML += ` · Server p75: ${data.server === null ? 'no data' : `<b>${withUnit(number(data.server))}</b>`}`;
     }
     const dots = lines.map(l => `<circle class="hover-dot" r="3.6"${l.color ? ` style="--dot:${l.color}"` : ''}/>`).join('');
     wrap.innerHTML = svg + `<rect class="hover-range" y="${top}" height="${bottom-top}" visibility="hidden"/><g class="hover-marker" visibility="hidden"><line class="hover-guide" y1="${top}" y2="${bottom}"/>${dots}</g><rect class="hover-hit" x="${left}" y="${top}" width="${right-left}" height="${bottom-top}"/></svg>`;

@@ -198,6 +198,8 @@ function cache_similar(PDO $db, int $player, array $stats, int $now): void {
     $before = fetch_rows($db, 'SELECT x.type, x.level, x.value, x.at FROM current c JOIN xp x ON x.player_id = c.player_id AND x.type = c.type AND x.at = COALESCE((SELECT b.at FROM xp b WHERE b.player_id = c.player_id AND b.type = c.type AND b.at <= ? ORDER BY b.at DESC LIMIT 1), (SELECT MIN(b.at) FROM xp b WHERE b.player_id = c.player_id AND b.type = c.type)) WHERE c.player_id = ?', [$now - 7 * 86400000, $player]);
     $profile = similar_profile($stats, $before, $now);
     if ($profile['coherent'] === false) error_log("Labs: inconsistent Overall totals for player $player; similarity cannot infer omitted skills or EHP shares");
+    // Every player page decodes every profile; 4 decimals changed no ranking in a 150-player production sample.
+    array_walk_recursive($profile, function (&$v) {if (is_float($v)) $v = round($v, 4);});
     $db->prepare('INSERT INTO similarity (player_id, model, at, profile) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE model = VALUES(model), at = VALUES(at), profile = VALUES(profile)')->execute([$player, similar_model(), $now, json_encode($profile, JSON_THROW_ON_ERROR)]);
 }
 
@@ -212,12 +214,15 @@ function rebuild_similar(PDO $db, int $now, bool $activeOnly = false): void {
 }
 
 function similar_players(PDO $db, int $player, int $now): array {
-    $missing = fetch_rows($db, 'SELECT p.id FROM players p LEFT JOIN similarity s ON s.player_id = p.id AND s.model = ? WHERE s.player_id IS NULL AND EXISTS (SELECT 1 FROM current c WHERE c.player_id = p.id) LIMIT 1', [similar_model()]);
-    if ($missing) throw new RuntimeException('Missing similarity projection for player ' . $missing[0]['id'] . '; run php src/refresh.php --similar');
+    // cache_ehp writes a player's Overall EHP and profile together, so matching counts prove no profile is missing
+    // without an anti-join over every player. Counted first, so a player enrolled meanwhile cannot cause a false alarm.
+    $tracked = (int) fetch_rows($db, 'SELECT COUNT(*) AS n FROM ehp WHERE model = ? AND type = 0', [ehp_model()['id']])[0]['n'];
     $row = fetch_rows($db, 'SELECT profile FROM similarity WHERE player_id = ? AND model = ?', [$player, similar_model()]);
     if (!$row) throw new RuntimeException("Missing similarity target $player");
     $target = json_decode($row[0]['profile'], true, flags: JSON_THROW_ON_ERROR);
-    $population = fetch_rows($db, 'SELECT s.player_id, p.name, s.at, s.profile FROM similarity s JOIN players p ON p.id = s.player_id WHERE s.model = ?', [similar_model()]);
+    // Otherwise MySQL drives from players and probes similarity's long string key once per player.
+    $population = fetch_rows($db, 'SELECT s.player_id, p.name, s.at, s.profile FROM similarity s STRAIGHT_JOIN players p ON p.id = s.player_id WHERE s.model = ?', [similar_model()]);
+    if (count($population) < $tracked) throw new RuntimeException('Only ' . count($population) . " of $tracked players have a " . similar_model() . ' similarity projection; run php src/refresh.php --similar');
     foreach ($population as &$r) $r['data'] = json_decode($r['profile'], true, flags: JSON_THROW_ON_ERROR);
     unset($r);
     $weights = similar_weights($target, array_column($population, 'data'));

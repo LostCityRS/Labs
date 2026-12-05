@@ -217,14 +217,12 @@ function similar_players(PDO $db, int $player, int $now): array {
     $row = fetch_rows($db, 'SELECT profile FROM similarity WHERE player_id = ? AND model = ?', [$player, similar_model()]);
     if (!$row) throw new RuntimeException("Missing similarity target $player");
     $target = json_decode($row[0]['profile'], true, flags: JSON_THROW_ON_ERROR);
-    $population = function () use ($db) {
-        $q = $db->prepare('SELECT s.player_id, p.name, s.at, s.profile FROM similarity s JOIN players p ON p.id = s.player_id WHERE s.model = ?');
-        $q->execute([similar_model()]);
-        while ($r = $q->fetch()) yield $r + ['data' => json_decode($r['profile'], true, flags: JSON_THROW_ON_ERROR)];
-    };
-    $weights = similar_weights($target, (function () use ($population) {foreach ($population() as $r) yield $r['data'];})());
+    $population = fetch_rows($db, 'SELECT s.player_id, p.name, s.at, s.profile FROM similarity s JOIN players p ON p.id = s.player_id WHERE s.model = ?', [similar_model()]);
+    foreach ($population as &$r) $r['data'] = json_decode($r['profile'], true, flags: JSON_THROW_ON_ERROR);
+    unset($r);
+    $weights = similar_weights($target, array_column($population, 'data'));
     $best = [];
-    foreach ($population() as $r) {
+    foreach ($population as $r) {
         if ($r['at'] < $now - 2 * 3600000 && $r['data']['recent'] && $r['data']['active_at'] >= $now - 7 * 86400000) throw new RuntimeException('Recent similarity projection is stale; check the hourly refresh');
         if ((int) $r['player_id'] === $player) continue;
         $match = similar_score($target, $r['data'], $weights, $now);

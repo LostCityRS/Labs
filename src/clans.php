@@ -46,19 +46,25 @@ function clan_members(PDO $db, string $clan, string $period, int $now): array {
     }
     $times = [];
     for ($i = 0, $steps = CLAN_STEPS[$period]; $i <= $steps; $i++) $times[] = $start + intdiv(($now - $start) * $i, $steps);
-    $series = []; $e = 0;
+    $series = []; $points = []; $e = 0;
     foreach ($times as $t) {
-        for (; $e < count($events) && $events[$e]['at'] <= $t; $e++) $state[$events[$e]['player_id']][$events[$e]['type']] = $events[$e]['value'];
-        foreach ($state as $id => $values) $series[$id][] = ['at' => $t, 'ehp' => calculate_ehp($values)[0], 'xp' => array_sum($values) / 10, 'levels' => array_sum(array_map(fn($xp) => min(99, virtual_level($xp / 10)), $values))];
+        for (; $e < count($events) && $events[$e]['at'] <= $t; $e++) {
+            ['player_id' => $id, 'type' => $type, 'value' => $value] = $events[$e];
+            $state[$id][$type] = $value;
+            unset($points[$id]);
+        }
+        // Most members are idle in most steps; recomputing their EHP and levels made /clans take a second.
+        foreach ($state as $id => $values) $series[$id][] = ['at' => $t] + ($points[$id] ??= ['ehp' => calculate_ehp($values)[0], 'xp' => array_sum($values) / 10, 'levels' => array_sum(array_map(fn($xp) => min(99, virtual_level($xp / 10)), $values))]);
     }
     return array_map(fn($m) => $m + ['series' => $series[$m['id']] ?? throw new RuntimeException("No clan state for player {$m['id']}")], $members);
 }
 
 function virtual_level(float $xp): int {
     if (!is_finite($xp) || $xp < 0) throw new RuntimeException('Invalid XP for level');
-    for ($level = 1, $sum = 0; ; $level++) {
-        $sum += floor($level + 300 * 2 ** ($level / 7));
-        if (floor($sum / 4) > $xp) return $level;
+    static $sums = [0];
+    for ($level = 1; ; $level++) {
+        $sums[$level] ??= $sums[$level - 1] + floor($level + 300 * 2 ** ($level / 7));
+        if (floor($sums[$level] / 4) > $xp) return $level;
     }
 }
 

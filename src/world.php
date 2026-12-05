@@ -60,20 +60,41 @@ function refresh_world_xp(PDO $db, int $now): void {
     }
 }
 
-// Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length.
+// Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length. Binds window start - 1h, start, end.
+const XP_GAPS = '(SELECT player_id, type, lvl, at, prev_at, value - prev_value AS gain, at - prev_at AS ms, (value - prev_value) / 10 / ((at - prev_at) / 3600000) AS rate FROM (SELECT player_id, type, at, value, LAG(at) OVER w AS prev_at, LAG(value) OVER w AS prev_value, LAG(level) OVER w AS lvl FROM xp WHERE at >= ? WINDOW w AS (PARTITION BY player_id, type ORDER BY at)) g WHERE at > ? AND at <= ? AND at - prev_at <= 3600000 AND value > prev_value)';
+
+// Spread of the last 30 days' rates within each EHP guide level bracket; a gap belongs to the level it started at.
+// Only gaps where the skill earned at least half the XP count, so XP picked up while training something else (Strength while PKing) is not read as a slow method.
+function xp_brackets(PDO $db, int $now): array {
+    $start = player_xp_start('30d', $now);
+    $brackets = []; $args = [$start - 3600000, $start, $now];
+    foreach (json_decode(file_get_contents(__DIR__ . '/rates.json'), true, flags: JSON_THROW_ON_ERROR)['skills'] as $skill => $rows) foreach ($rows as $r) {
+        $brackets[] = 'SELECT ? AS type, ? AS lo, ? AS hi';
+        array_push($args, array_flip(SKILLS)[$skill] ?? throw new RuntimeException("Unknown guide skill $skill"), $r['min_level'], $r['max_level']);
+    }
+    $q = fn(float $p) => "MIN(CASE WHEN cum >= $p * total THEN rate END)";
+    $query = $db->prepare('SELECT type, lo AS min_level, ' . $q(.1) . ' AS p10, ' . $q(.25) . ' AS p25, ' . $q(.5) . ' AS p50, ' . $q(.75) . ' AS p75, ' . $q(.9) . ' AS p90, ' . $q(.99) . ' AS p99, MAX(total) / 3600000 AS hours, COUNT(DISTINCT player_id) AS players FROM (SELECT b.type, b.lo, g.player_id, g.rate, SUM(g.ms) OVER (PARTITION BY b.type, b.lo ORDER BY g.rate) AS cum, SUM(g.ms) OVER (PARTITION BY b.type, b.lo) AS total FROM ' . XP_GAPS . ' g JOIN xp o ON o.player_id = g.player_id AND o.type = 0 AND o.at = g.at JOIN xp p ON p.player_id = g.player_id AND p.type = 0 AND p.at = g.prev_at JOIN (' . implode(' UNION ALL ', $brackets) . ') b ON b.type = g.type AND g.lvl >= b.lo AND (g.lvl < b.hi OR b.hi = 99) WHERE 2 * g.gain >= o.value - p.value) c GROUP BY type, lo');
+    $query->execute($args);
+    return $query->fetchAll();
+}
+
 function refresh_xp_rates(PDO $db, int $now): void {
     $started = microtime(true);
-    $p75 = $db->prepare('SELECT type, MIN(rate) AS p75 FROM (SELECT type, rate, SUM(ms) OVER (PARTITION BY type ORDER BY rate) AS cum, SUM(ms) OVER (PARTITION BY type) AS total FROM (SELECT type, at - prev_at AS ms, (value - prev_value) / 10 / ((at - prev_at) / 3600000) AS rate FROM (SELECT type, at, value, LAG(at) OVER w AS prev_at, LAG(value) OVER w AS prev_value FROM xp WHERE at >= ? WINDOW w AS (PARTITION BY player_id, type ORDER BY at)) g WHERE at > ? AND at <= ? AND at - prev_at <= 3600000 AND value > prev_value) s) c WHERE cum >= 0.75 * total GROUP BY type');
+    $p75 = $db->prepare('SELECT type, MIN(rate) AS p75 FROM (SELECT type, rate, SUM(ms) OVER (PARTITION BY type ORDER BY rate) AS cum, SUM(ms) OVER (PARTITION BY type) AS total FROM ' . XP_GAPS . ' s) c WHERE cum >= 0.75 * total GROUP BY type');
     $rates = [];
     foreach (array_keys(PERIODS) as $period) {
         $start = player_xp_start($period, $now);
         $p75->execute([$start - 3600000, $start, $now]);
         $rates[$period] = $p75->fetchAll(PDO::FETCH_KEY_PAIR);
     }
-    transaction($db, 'refreshing XP rates', function () use ($db, $rates) {
+    $brackets = xp_brackets($db, $now);
+    transaction($db, 'refreshing XP rates', function () use ($db, $rates, $brackets) {
         $db->exec('DELETE FROM xp_rates');
         $insert = $db->prepare('INSERT INTO xp_rates (period, type, p75) VALUES (?, ?, ?)');
         foreach ($rates as $period => $types) foreach ($types as $type => $rate) $insert->execute([$period, $type, $rate]);
+        $db->exec('DELETE FROM xp_brackets');
+        $insert = $db->prepare('INSERT INTO xp_brackets (type, min_level, p10, p25, p50, p75, p90, p99, hours, players) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        foreach ($brackets as $b) $insert->execute(array_values($b));
     });
     error_log('Labs: refreshed XP rates, seconds=' . round(microtime(true) - $started, 2));
 }

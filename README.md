@@ -21,7 +21,7 @@ Run `php src/refresh.php --similar` with the normal database environment before 
 
 ## XP per hour
 
-For an installation predating XP/hr, create the `xp_rates` table using its definition in the schema. The hourly refresh fills it with each skill's server-wide p75; until then player pages show "Server p75: no data".
+For an installation predating XP/hr, create the `xp_rates` and `xp_brackets` tables using their definitions in the schema. The hourly refresh fills them with each skill's server-wide p75 and the EHP guide's player rate bars; until then player pages show "Server p75: no data" and guide bars show "Not enough data yet".
 
 ## Labs visitors
 

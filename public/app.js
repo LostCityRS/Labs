@@ -31,3 +31,15 @@ window.addEventListener('pageshow', () => setTimeout(() => {
 document.addEventListener('change', ({target}) => {
   if (target.matches('select') && target.form) target.form.requestSubmit();
 });
+
+// Guide rate bars: tapping a row opens its numbers in a full-width row beneath it, which fits on phones and needs no hover.
+document.addEventListener('click', ({target}) => {
+  const row = target.closest?.('tr'), bar = row?.querySelector('.rate-bar');
+  if (!bar) return;
+  const open = row.parentElement.querySelector('.rate-detail'), same = open?.previousElementSibling === row;
+  open?.previousElementSibling.removeAttribute('aria-expanded');
+  open?.remove();
+  if (same) return;
+  row.setAttribute('aria-expanded', 'true');
+  row.insertAdjacentHTML('afterend', `<tr class="rate-detail"><td colspan="${row.cells.length}">${bar.dataset.detail}</td></tr>`);
+});

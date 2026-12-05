@@ -132,7 +132,7 @@ function get_data(PDO $db, array $params, int $now, bool $playerChart = false) {
         'clan-hiscores' => array_map(fn($key) => ['members' => $members = clan_members($db, $key, $period, $now), 'levels' => clan_skill_xp($db, $members)], array_combine(array_keys(CLANS), array_keys(CLANS))),
         'youtube' => youtube_page($db, filter_var(parameter($params, 'page', '1'), FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) ?: throw new InvalidArgumentException('Invalid page')),
         'pkers' => active_pkers($db),
-        'guides' => json_decode(file_get_contents(__DIR__ . '/rates.json'), true, flags: JSON_THROW_ON_ERROR)['skills'],
+        'guides' => ['skills' => json_decode(file_get_contents(__DIR__ . '/rates.json'), true, flags: JSON_THROW_ON_ERROR)['skills'], 'players' => array_column($fetch('SELECT * FROM xp_brackets WHERE type = ?', [$type]), null, 'min_level')],
         default => throw new InvalidArgumentException('Unknown query'),
     };
 }

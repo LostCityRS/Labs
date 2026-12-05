@@ -69,12 +69,19 @@ function previous_week(PDO $db, int $today): ?array {
 
 function world_stats(PDO $db, int $now): array {
     $today = intdiv($now, DAY_MS) * DAY_MS;
+    // refresh_world_xp freezes a day five minutes after it ends, so just after midnight yesterday is still live.
+    $frozen = intdiv($now - 300000, DAY_MS) * DAY_MS;
     $first = (int) ($db->query('SELECT MIN(at) FROM xp')->fetchColumn() ?: throw new RuntimeException('No XP history yet'));
     $live = xp_gained($db, $today, $now + 1);
     $days = fetch_rows($db, 'SELECT day AS at, gain AS value FROM world_xp WHERE type = 0 ORDER BY day');
-    $missing = (int) (($today - intdiv($first, DAY_MS) * DAY_MS) / DAY_MS) - count($days);
+    $missing = (int) (($frozen - intdiv($first, DAY_MS) * DAY_MS) / DAY_MS) - count($days);
     if ($missing > 0) throw new RuntimeException("$missing finished days have no frozen world XP; run refresh");
     $week = $live;
+    if ($frozen < $today && !in_array($frozen, array_column($days, 'at'))) {
+        $pending = xp_gained($db, $frozen, $today);
+        $days[] = ['at' => $frozen, 'value' => array_sum($pending)];
+        foreach ($pending as $type => $gain) $week[$type] = ($week[$type] ?? 0) + $gain;
+    }
     foreach (fetch_rows($db, 'SELECT type, SUM(gain) AS gain FROM world_xp WHERE type > 0 AND day >= ? GROUP BY type', [$today - 6 * DAY_MS]) as $r) $week[$r['type']] = ($week[$r['type']] ?? 0) + $r['gain'];
     $totals = array_map('floatval', array_column(fetch_rows($db, 'SELECT SUM(value) / 10 AS xp FROM current WHERE type > 0 GROUP BY player_id ORDER BY xp DESC'), 'xp'));
     return [

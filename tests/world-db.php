@@ -12,6 +12,15 @@ $rows = [
 foreach ($rows as $id => $xp) foreach ($xp as [$type, $at, $value]) $db->prepare('INSERT INTO xp VALUES (?, ?, ?, 1, ?)')->execute([$id, $type, $at, $value]);
 $gained = xp_gained($db, 100, 200);
 ksort($gained);
-$db->rollBack();
 if ($gained !== [3 => 210.0, 5 => 0.0]) throw new RuntimeException('XP gained must count from the last value before the window, ignore first observations, Overall and later rows; got ' . json_encode($gained));
-echo "World XP: gains in a window passed\n";
+// Yesterday ($day) is frozen only five minutes after midnight; until then it must count live instead of failing.
+foreach (['xp', 'world_xp'] as $table) $db->exec("DELETE FROM $table");
+$day = 10 * DAY_MS;
+foreach ([[$day - DAY_MS, 1000], [$day, 3000], [$day + DAY_MS, 6000]] as [$at, $value]) $db->prepare('INSERT INTO xp VALUES (1, 3, ?, 1, ?)')->execute([$at + 1000, $value]);
+$db->prepare('INSERT INTO world_xp VALUES (?, 0, 0), (?, 3, 0)')->execute([$day - DAY_MS, $day - DAY_MS]);
+$stats = world_stats($db, $day + DAY_MS + 60000);
+if ($stats['today'] !== 300.0 || $stats['week'] !== 500.0 || end($stats['daily']) !== ['at' => $day, 'value' => 200.0]) throw new RuntimeException('Yesterday must count live until it is frozen; got ' . json_encode($stats));
+try {world_stats($db, $day + DAY_MS + 400000); throw new LogicException('An unfrozen day after the grace period must fail');}
+catch (RuntimeException $e) {if (!str_contains($e->getMessage(), 'no frozen world XP')) throw $e;}
+$db->rollBack();
+echo "World XP: gains in a window and the unfrozen day after midnight passed\n";

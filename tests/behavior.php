@@ -111,6 +111,7 @@ expect(account_restrictions($stats($partial, [4 => 11540], [array_sum($partial) 
 $s = page_state('/hiscores', ['board' => 'ehp', 'account' => 'pure'], $now);
 $html = hiscore_controls($s);
 expect($s['account'] === 'pure' && str_contains($html, '<option value="pure" selected>Pure</option>') && str_contains($html, '<option value="f2p">F2P</option>') && str_contains($html, '<option value="all">All players</option>'), 'The account dropdown must offer every account type and keep the selected one');
+foreach (['skiller' => true, 'pure' => false] as $account => $shown) expect(str_contains(hiscores_view(page_state('/hiscores', ['account' => $account], $now), []), 'Technical limitation') === $shown, "Only the Skiller hiscores explain hidden low levels: $account");
 expect($s['share'] === '/hiscores?board=ehp&account=pure', 'Sharing a filtered hiscores page must keep its account type');
 expect(page_state('/hiscores', ['board' => 'max', 'skiller' => '1'], $now)['query'] === 'board=max&account=skiller' && page_state('/hiscores', ['skiller' => '0'], $now)['query'] === '', 'Old skiller links must redirect to the account filter');
 foreach ([['account' => 'ironman'], ['skiller' => '2']] as $bad) {

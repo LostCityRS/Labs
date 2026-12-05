@@ -208,7 +208,7 @@ function hiscores_view(array $s, array $rows): string {
     $headers = $maxing ? ['Rank', 'Name', 'Level', 'EHP remaining', 'Maxing date'] : ['Rank', 'Name', 'Level', 'Exp', 'EHP'];
     $sorted = ['level' => 'Level', 'max' => 'EHP remaining', 'ehp' => 'EHP', 'xp' => 'Exp'][$s['board']];
     $body = !$rows && $s['account'] !== 'all' ? empty_message('No confirmed matches yet.') : table($headers, $cells, HISCORE_BOARDS[$s['board']] . ' hiscores', $sorted, $maxing ? 'ascending' : 'descending');
-    return '<div class="page-heading hiscores-heading"><h1>Hiscores</h1>' . hiscore_controls($s) . '</div><section class="panel">' . $body . '</section>';
+    return '<div class="page-heading hiscores-heading"><h1>Hiscores</h1>' . hiscore_controls($s) . '</div><section class="panel">' . $body . '</section>' . ($s['account'] === 'skiller' ? '<p class="guide-credit">Technical limitation: To appear as a Skiller, every skill you\'ve trained, other than your combat skills, has to be at least level 15, because the hiscores hide anything lower and we can\'t tell whether those hidden levels are combat levels.</p>' : '');
 }
 function records_view(array $s, array $d): string {
     $html = '<div class="page-heading"><h1>Records</h1></div><nav class="record-nav" aria-label="Record collection">';

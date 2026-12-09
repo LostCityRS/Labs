@@ -90,6 +90,7 @@ const YOUTUBE_CHANNELS = [
     'UCWL8_XlV8NrTIBaIiQtARag' => 'DivineMagic1994',
 ];
 const YOUTUBE_PAGE = 10;
+const YOUTUBE_RECENT_MS = 43200000;
 
 // Labs covers lostcity.rs only, yet lostcitylabs.com (Lost Citizens) and 2004sp videos also say 2004scape and Lost City; PkLikeElve posts nothing else.
 function youtube_listed(string $handle, string $title, string $description): bool {
@@ -111,9 +112,20 @@ function youtube_feed(string $id): string {
     return $body !== false ? $body : throw new RuntimeException('feed fetch failed: ' . ($http_response_header[0] ?? error_get_last()['message']));
 }
 
+function youtube_unavailable(string $id): bool {
+    $url = 'https://www.youtube.com/oembed?format=json&url=' . rawurlencode("https://www.youtube.com/watch?v=$id");
+    $headers = @get_headers($url, false, stream_context_create(['http' => ['timeout' => 10, 'follow_location' => 0]]));
+    if ($headers === false) throw new RuntimeException("YouTube availability check failed for $id: " . error_get_last()['message']);
+    return match (explode(' ', $headers[0])[1]) {
+        '403', '404' => true,
+        '200', '401' => false,
+        default => throw new RuntimeException("YouTube availability check for $id returned {$headers[0]}"),
+    };
+}
+
 // Each feed holds a channel's latest 15 uploads, so views stop updating once a video drops out of it.
 // YouTube answers healthy feeds with 404s and 500s for hours at a time; the 15 uploads cover that gap, so only a day-long failure is reported.
-function refresh_youtube_videos(PDO $db, int $now, callable $feed): void {
+function refresh_youtube_videos(PDO $db, int $now, callable $feed, callable $unavailable): void {
     $errors = [];
     $upsert = $db->prepare('INSERT INTO youtube_videos (video_id, channel_id, channel, title, description, views, published_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE channel = VALUES(channel), title = VALUES(title), description = VALUES(description), views = VALUES(views)');
     $db->prepare('DELETE FROM youtube_feed_failures WHERE channel_id NOT IN (' . implode(',', array_fill(0, count(YOUTUBE_CHANNELS), '?')) . ')')->execute(array_keys(YOUTUBE_CHANNELS));
@@ -139,9 +151,14 @@ function refresh_youtube_videos(PDO $db, int $now, callable $feed): void {
                 $upsert->execute([$video, $id, (string) $entry->author->name, (string) $entry->title, (string) $media->description, (int) $views, $published * 1000]);
                 if ($upsert->rowCount() === 1) error_log("Labs: YouTube video $video added from @$handle");
             }
-            // Deleted and private uploads drop out of the feed, so a stored video missing from between its oldest and newest entries is gone.
-            $stored = $feedTimes ? fetch_rows($db, 'SELECT video_id FROM youtube_videos WHERE channel_id = ? AND published_at BETWEEN ? AND ?', [$id, min($feedTimes), max($feedTimes)]) : [];
-            foreach (array_diff(array_column($stored, 'video_id'), array_keys($feedTimes)) as $gone) {
+            if (!$feedTimes) continue;
+            $newest = max($feedTimes);
+            $stored = fetch_rows($db, 'SELECT video_id, published_at FROM youtube_videos WHERE channel_id = ? AND published_at >= ?', [$id, min($feedTimes)]);
+            foreach ($stored as $v) {
+                $gone = $v['video_id'];
+                if (isset($feedTimes[$gone])) continue;
+                // A missing newest upload could also mean a stale feed or an unlisted video.
+                if ($v['published_at'] > $newest && ($v['published_at'] < $now - YOUTUBE_RECENT_MS || !$unavailable($gone))) continue;
                 $db->prepare('DELETE FROM youtube_videos WHERE video_id = ?')->execute([$gone]);
                 error_log("Labs: YouTube video $gone removed from @$handle; it left the channel's feed");
             }

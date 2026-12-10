@@ -144,7 +144,8 @@ function render(wrap, input) {
     if (values.every(Number.isInteger)) step = Math.max(1, Math.ceil(step));
     const lo = Math.floor(min/step)*step, hi = Math.max(lo+step, Math.ceil(max/step)*step);
     const x = t => left+(right-left)*(t-start)/(end-start);
-    const time = px => start+(px-left)/(right-left)*(end-start);
+    // The right edge is the next midnight, which has no daily point; it belongs to the last day.
+    const time = px => Math.min(start+(px-left)/(right-left)*(end-start), daily ? end-1 : Infinity);
     const y = v => bottom-(bottom-top)*(v-lo)/(hi-lo);
     let svg = `<svg class="hover-svg" viewBox="0 0 ${width} ${height}" tabindex="0" role="group" aria-label="${data.name}. Use left and right arrows to inspect points.">`;
     for (let i=0; i<=Math.round((hi-lo)/step); i++) {

@@ -256,14 +256,19 @@ small.week{margin-left:6px;font-size:10px}
 .pk-form{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .pk-form input{width:80px}
 .pk-count{display:block;font:20px Georgia,serif;color:var(--heading)}
-.pk-plot{position:relative;display:flex;height:150px;margin:18px 0 20px 26px}
-.pk-plot i{position:absolute;left:0;right:0;border-top:1px dotted var(--grid)}
-.pk-plot i:first-child{border-top:1px solid var(--border)}
-.pk-plot i::before{content:attr(data-v);position:absolute;right:100%;top:-8px;padding-right:6px;font:10px Arial,sans-serif;color:var(--muted)}
-.pk-plot a{position:relative;flex:1;margin-right:1px;background:linear-gradient(to top,var(--bar,#5a3b31) var(--h),transparent 0)}
-.pk-plot .near{--bar:var(--chart)}
-.pk-plot .you{--bar:var(--gain)}
-.pk-plot span{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding-top:4px;font-size:10px;color:var(--muted)}
+.bar-plot{position:relative;display:flex;height:150px;margin:18px 0 20px 26px}
+.bar-plot i{position:absolute;left:0;right:0;border-top:1px dotted var(--grid)}
+.bar-plot i:first-child{border-top:1px solid var(--border)}
+.bar-plot i::before{content:attr(data-v);position:absolute;right:100%;top:-8px;padding-right:6px;font:10px Arial,sans-serif;color:var(--muted)}
+.bar-plot a,.bar-plot div{position:relative;flex:1;margin-right:1px;background:linear-gradient(to top,var(--bar,#5a3b31) var(--h),transparent 0)}
+.bar-plot .near{--bar:var(--chart)}
+.bar-plot .you{--bar:var(--gain)}
+.bar-plot span{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding-top:4px;font-size:10px;color:var(--muted)}
+.lamp-plot{margin:18px 0 42px 40px}
+.lamp-plot div{--bar:var(--chart);margin:0 3px;cursor:help}
+.lamp-plot span{padding-top:6px}
+.lamp-plot .icon{margin:0}
+@media(max-width:600px){.lamp-plot div{margin:0 1px}.lamp-plot .icon{transform:scale(.7)}}
 .pk-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .pk-card{background:var(--stripe);border:1px solid var(--border);padding:9px}
 .pk-card header{display:flex;justify-content:space-between;align-items:baseline;gap:6px;margin-bottom:7px}

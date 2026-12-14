@@ -36,4 +36,22 @@ try {
     $db->exec('DELETE FROM xp WHERE player_id = 999999');
     $db->exec('DELETE FROM xp_brackets');
 }
-echo "World XP: gains in a window, the unfrozen day after midnight and XP/hr guide brackets passed\n";
+// 111,600 XP is level 50, and the first lamp reaches 51; 1,000 XP is level 9, and the fourth lamp would be the first at level 10.
+if ([lamps_in(1116000, 10100), lamps_in(10000, 900), lamps_in(10000, 2800), lamps_in(10000, 3800), lamps_in(10000, 1000)] !== [2, 1, 3, 0, 0]) throw new RuntimeException('Lamp chains must use the level each lamp started at and stop at three');
+$now = 4102444800000 + 30 * DAY_MS; $from = $now - DAY_MS;
+// player => [type, at, xp10]: a lamp counts from the value before the window or the previous in-window row, never from a first observation or after $now.
+$rows = [
+    999991 => [[21, $from - 1000, 1116000], [21, $from + 1000, 1126100], [6, $from - 1000, 10000], [6, $from + 1000, 10900], [6, $from + 2000, 23240]],
+    999992 => [[6, $from + 1000, 10000], [6, $from + 3000, 10900], [6, $now + 1, 11800]],
+    999993 => [[15, $from + 1000, 500000], [15, $from - 1000, 495799]],
+];
+foreach ($rows as $id => $xp) foreach ($xp as [$type, $at, $value]) $db->prepare('INSERT INTO xp VALUES (?, ?, ?, 1, ?)')->execute([$id, $type, $at, $value]);
+try {
+    refresh_lamps($db, $now);
+    $lamps = fetch_rows($db, 'SELECT type, xp, count FROM lamps ORDER BY type');
+    if ($lamps !== [['type' => 6, 'xp' => 180.0, 'count' => 2], ['type' => 21, 'xp' => 1010.0, 'count' => 2]]) throw new RuntimeException('Lamps must count sessions ending in the last 24 hours; got ' . json_encode($lamps));
+} finally {
+    $db->exec('DELETE FROM xp WHERE player_id IN (999991, 999992, 999993)');
+    $db->exec('DELETE FROM lamps');
+}
+echo "World XP: gains in a window, the unfrozen day after midnight, XP/hr guide brackets and lamps passed\n";

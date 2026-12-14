@@ -2,13 +2,16 @@
 const ONLINE_VIEWS = ['all' => 'Average', 'split' => 'By day type'];
 const DAY_TYPES = ['weekday' => 'Weekday', 'saturday' => 'Saturday', 'sunday' => 'Sunday', 'holiday' => 'Holiday'];
 const DAY_MS = 86400000;
+const LAMP_VIEWS = ['xp' => 'XP', 'count' => 'Lamps'];
 
-function online_options(array $params): array {
+function stats_options(array $params): array {
     $day = parameter($params, 'day', 'all');
     if (!isset(ONLINE_VIEWS[$day])) throw new InvalidArgumentException("Unknown view: $day");
     $hide = parameter($params, 'hide');
     if ($hide !== '' && array_diff(explode(',', $hide), array_keys(DAY_TYPES))) throw new InvalidArgumentException("Unknown hidden day type: $hide");
-    return compact('day', 'hide');
+    $lamps = parameter($params, 'lamps', 'xp');
+    if (!isset(LAMP_VIEWS[$lamps])) throw new InvalidArgumentException("Unknown lamp view: $lamps");
+    return compact('day', 'hide', 'lamps');
 }
 
 // Major US and European public holidays as 'm-d' => name.
@@ -58,6 +61,30 @@ function refresh_world_xp(PDO $db, int $now): void {
         });
         error_log("Labs: froze world XP for day $day: " . array_sum($gains));
     }
+}
+
+// A genie lamp gives 10 XP per level before it is rubbed, so a session's gain (xp10) is that many lamps in a row if each is worth the level the last one reached.
+// Chains longer than three were mostly Fishing and Woodcutting training that happened to match.
+function lamps_in(int $start, int $gain): int {
+    for ($n = 1, $xp = $start; $n <= 3; $n++) if (($xp += min(99, virtual_level($xp / 10)) * 100) - $start === $gain) return $n;
+    return 0;
+}
+
+// Lamps in sessions that ended in the last 24 hours. Finding each skill's value before the window takes seconds, so cron keeps a copy for /stats.
+function refresh_lamps(PDO $db, int $now): void {
+    $from = $now - DAY_MS; $lamps = [];
+    $start = 'COALESCE(LAG(x.value) OVER w, s.value)';
+    foreach (fetch_rows($db, "SELECT * FROM (SELECT x.type, $start AS start, x.value - $start AS gain FROM xp x JOIN (SELECT g.player_id, g.type, (SELECT p.value FROM xp p WHERE p.player_id = g.player_id AND p.type = g.type AND p.at <= ? ORDER BY p.at DESC LIMIT 1) AS value FROM (SELECT DISTINCT player_id, type FROM xp WHERE type > 0 AND at > ? AND at <= ?) g) s ON s.player_id = x.player_id AND s.type = x.type WHERE x.at > ? AND x.at <= ? WINDOW w AS (PARTITION BY x.player_id, x.type ORDER BY x.at)) t WHERE gain > 0", [$from, $from, $now, $from, $now]) as $r) {
+        if (!$n = lamps_in((int) $r['start'], (int) $r['gain'])) continue;
+        $lamps[$r['type']]['xp'] = ($lamps[$r['type']]['xp'] ?? 0) + $r['gain'] / 10;
+        $lamps[$r['type']]['count'] = ($lamps[$r['type']]['count'] ?? 0) + $n;
+    }
+    transaction($db, 'refreshing lamps', function () use ($db, $lamps) {
+        $db->exec('DELETE FROM lamps');
+        $insert = $db->prepare('INSERT INTO lamps (type, xp, count) VALUES (?, ?, ?)');
+        foreach ($lamps as $type => $l) $insert->execute([$type, $l['xp'], $l['count']]);
+    });
+    error_log('Labs: refreshed lamps, count=' . array_sum(array_column($lamps, 'count')) . ' xp=' . array_sum(array_column($lamps, 'xp')));
 }
 
 // Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length. Binds window start - 1h, start, end.
@@ -127,5 +154,6 @@ function world_stats(PDO $db, int $now): array {
         'previous' => previous_week($db, $today),
         'maxed' => (int) $db->query('SELECT COUNT(*) FROM current WHERE type = 0 AND level >= ' . ((count(SKILLS) - 1) * 99))->fetchColumn(),
         'online' => online_by_hour($db),
+        'lamps' => array_column(fetch_rows($db, 'SELECT type, xp, count FROM lamps'), null, 'type'),
     ];
 }

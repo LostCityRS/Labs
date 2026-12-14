@@ -148,7 +148,7 @@ foreach (['ehp' => 'Levels gained', 'xp' => 'XP gained'] as $metric => $heading)
     $html = clan_hiscores_view(page_state('/clans', ['metric' => $metric], $now), $emptyClans);
     expect(str_contains($html, '>' . $heading . '</th>'), "Clan gains must declare their actual unit: $metric");
 }
-$world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]]];
+$world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]], 'lamps' => [6 => ['xp' => 9600.0, 'count' => 17], 21 => ['xp' => 24850.0, 'count' => 48], 12 => ['xp' => 20.0, 'count' => 1]]];
 http_response_code(200);
 expect(str_contains(document(['view' => 'stats'], ''), ' data-track-visits'), 'Successful public pages must enable visitor tracking');
 expect(!str_contains(document(['view' => 'error'], ''), ' data-track-visits'), 'Error documents must never enable tracking');
@@ -163,6 +163,12 @@ expect(str_contains($html, 'aria-label="Hide Weekday"') && str_contains($html, '
 $html = stats_view(page_state('/stats', ['day' => 'split', 'hide' => 'weekday'], $now), $world);
 expect(str_contains($html, 'aria-label="Show Weekday"') && !str_contains($html, '&quot;label&quot;:&quot;Weekday&quot;') && str_contains($html, 'Choose a day type'), 'Hidden series and all-hidden state must come from the URL');
 expect(str_contains($html, 'day=all&amp;period=24h&amp;hide=weekday'), 'Average/split navigation must preserve day-type choices');
+$html = stats_view(page_state('/stats', [], $now), $world);
+expect(preg_match_all('/data-skill="(\\w+)"/', explode('Who holds the XP', explode('Genie lamps', $html)[1])[0], $m) && $m[1] === ['Runecrafting', 'Prayer', 'Firemaking'] && str_contains($html, 'data-v="28.0K"') && str_contains($html, 'title="Runecrafting · 24,850 XP · 48 lamps"') && str_contains($html, 'title="Firemaking · 20 XP · 1 lamp"'), 'Lamps must sort by XP above Who holds the XP, with a one-decimal K axis');
+$html = stats_view(page_state('/stats', ['lamps' => 'count', 'day' => 'split'], $now), $world);
+expect(str_contains($html, 'data-v="36"') && str_contains($html, 'Lamps rubbed') && str_contains($html, 'hide=weekday&amp;lamps=count'), 'The lamp count view must scale to counts and survive day-type links');
+try {page_state('/stats', ['lamps' => 'nonsense'], $now); throw new LogicException('Unknown lamp views must fail');}
+catch (InvalidArgumentException $e) {}
 try {page_state('/stats', ['hide' => 'nonsense'], $now); throw new LogicException('Unknown day types must fail');}
 catch (InvalidArgumentException $e) {}
 $html = xp_records_view(page_state('/records/Overall', [], $now) + ['clans' => []], ['6h' => [], '24h' => []]);

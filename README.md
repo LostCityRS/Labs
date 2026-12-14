@@ -21,7 +21,7 @@ Run `php src/refresh.php --similar` with the normal database environment before 
 
 ## XP per hour
 
-For an installation predating XP/hr, create the `xp_brackets` table using its definition in the schema. The hourly refresh fills it with the EHP guide's player rate bars; until then they show "Not enough data yet".
+For an installation predating XP/hr, create the `xp_brackets` table using its definition in the schema. The hourly refresh fills it with the EHP guide's player rate bars; until then they show "not enough data".
 
 ## Labs visitors
 

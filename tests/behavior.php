@@ -83,7 +83,7 @@ $rows = [['min_level' => 1, 'max_level' => 29, 'method' => 'Tourist trap', 'rate
 $html = rate_bars($rows, [1 => ['hours' => 2, 'p50' => 4200, 'p75' => 5800, 'p90' => 9800, 'p99' => 15500], 29 => ['hours' => 1, 'p99' => 500000]]);
 expect(str_contains($html, 'title="10,500 XP/h">10.5k') && str_contains($html, 'Median</span><span>4.2k') && str_contains($html, '>20.0k<'), 'Guide and median must use the same precision and retain exact guide XP/h');
 expect(str_contains($html, 'seg-guide" style="width:50%') && str_contains($html, 'seg-p50" style="width:20%'), 'Both tracks must share a scale unaffected by sparse data');
-expect(substr_count($html, '<details name="rates">') === count($rows) && substr_count($html, 'Not enough data yet') === count($rows) - 1 && str_contains($html, 'p99 <b>15.5k</b> XP/h'), 'Only brackets with at least two hours should expand to player percentiles');
+expect(substr_count($html, '<details name="rates">') === count($rows) && substr_count($html, 'not enough data') === count($rows) - 1 && str_contains($html, 'p99 <b>15.5k</b> XP/h'), 'Only brackets with at least two hours should expand to player percentiles');
 
 $s = page_state('/pkers', ['combat' => '90'], $now);
 expect($s['combat'] === 90 && $s['share'] === '/pkers?combat=90' && page_state('/pkers', [], $now)['combat'] === null, 'Active PKers must read and share the chosen combat level');

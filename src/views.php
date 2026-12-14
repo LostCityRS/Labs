@@ -134,7 +134,7 @@ function player_xp_chart(array $s, array $history): string {
     $data = ['samples' => $samples, 'start' => player_xp_start($s['period'], $s['now']), 'now' => $s['now'], 'days' => $s['period'] === '24h' || $rate ? 0 : intdiv(PERIODS[$s['period']], DAY_MS)] + ($rate ? ['mode' => 'rate'] : []);
     $toggle = '<nav class="segments" aria-label="Chart">';
     foreach (['xp' => 'XP gained', 'rate' => 'XP/hr'] as $chart => $label) $toggle .= '<a href="' . url($s['canonical'], ['period' => $s['period'], 'skill' => $s['skill']] + ($chart === 'rate' ? ['chart' => 'rate'] : [])) . '"' . ($s['chart'] === $chart ? ' aria-current="true"' : '') . '>' . $label . '</a>';
-    return '<section class="panel graph-panel player-xp"><div class="panel-heading"><h2>' . ($s['type'] === 0 ? '' : e($s['skill']) . ' ') . ($rate ? 'XP per hour' : 'XP gained') . '</h2><div class="chart-controls">' . $toggle . '</nav>' . period_control($s) . '</div></div><div class="hover-controls">' . skill_select($s) . '<span class="hover-readout"></span></div><div class="hover-plot" data-chart="' . e(json_encode($data, JSON_THROW_ON_ERROR)) . '"></div>' . ($rate ? '<p class="rate-summary"></p>' : '') . '<span class="sr-only hover-status" role="status"></span><noscript>Enable JavaScript to view XP history.</noscript></section>';
+    return '<section class="panel graph-panel player-xp" id="xp-chart"><div class="panel-heading"><h2>' . ($s['type'] === 0 ? '' : e($s['skill']) . ' ') . ($rate ? 'XP per hour' : 'XP gained') . '</h2><div class="chart-controls">' . $toggle . '</nav>' . period_control($s) . '</div></div><div class="hover-controls">' . skill_select($s) . '<span class="hover-readout"></span></div><div class="hover-plot" data-chart="' . e(json_encode($data, JSON_THROW_ON_ERROR)) . '"></div>' . ($rate ? '<p class="rate-summary"></p>' : '') . '<span class="sr-only hover-status" role="status"></span><noscript>Enable JavaScript to view XP history.</noscript></section>';
 }
 function player_view(array $s, ?array $d): string {
     if ($d === null) return '<div class="page-heading"><div><h1>' . player_name($s['name'], $s['clans']) . '</h1>' . historical_badges($s['name'], $s['now']) . '</div></div>' . empty_message('Not tracked yet.') . search_form(str_replace('_', ' ', $s['name']));
@@ -149,7 +149,7 @@ function player_view(array $s, ?array $d): string {
     $rows = [];
     foreach (SKILLS as $type => $name) {
         $stat = $stats[$type] ?? null;
-        $row = ['<span>' . icon($name) . e($name) . '</span>'];
+        $row = ['<a class="skill-link" href="' . url($s['canonical'], ['period' => $s['period'], 'skill' => $name] + ($s['chart'] === 'rate' ? ['chart' => 'rate'] : [])) . '#xp-chart">' . icon($name) . e($name) . '</a>'];
         $row[] = $stat ? fmt($stat['level']) : '–';
         if ($ehp !== null) $row[] = isset($ehp[$type]) ? ehp($ehp[$type]) : '–';
         array_push($row, $stat ? xp($stat['value']) : '–', $stat ? fmt($stat['rank']) : '–', $stat ? '<span class="gain">+' . xp($stat['gain']) . '</span>' : '–');

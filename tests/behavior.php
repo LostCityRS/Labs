@@ -67,6 +67,7 @@ $chartData = json_decode(html_entity_decode($payload[1], ENT_QUOTES), true, flag
 expect($chartData['start'] === DAY_MS && $chartData['end'] === 4 * DAY_MS && $chartData['measure'] === 'sum' && $chartData['lines'][0]['points'] === [[DAY_MS, 5], [3 * DAY_MS, 7.5]], 'Daily charts must cover whole UTC days and keep their window measure');
 $player = ['stats' => [['type' => 0, 'at' => $now, 'rank' => 1112, 'level' => 500, 'value' => 10000, 'gain' => 0]], 'history' => [], 'levels' => [], 'records' => [], 'similar' => []];
 $html = player_view($s + ['clans' => []], $player);
+expect(str_contains($html, 'href="/player/tm?period=7d&amp;skill=Prayer&amp;chart=rate#xp-chart"'), 'Skill rows must link to that skill\'s chart');
 expect(str_contains($html, 'href="https://2004.lostcity.rs/hiscores?category=0&amp;rank=1112"') && str_contains($html, '>1,112</a>'), 'The overall rank must link to the official rank search with an unformatted rank');
 $player['stats'][0]['type'] = 1;
 $html = player_view($s + ['clans' => []], $player);

@@ -231,25 +231,41 @@ function players_view(array $s, array $d): string {
 }
 function guides_view(array $s, array $d): string {
     $rows = $d['skills'][$s['skill']] ?? throw new RuntimeException('Missing skill guide');
-    $bars = $rows ? rate_bars($rows, $d['players']) : [];
-    $cells = array_map(fn($r, $bar) => [e($r['min_level'] . '–' . $r['max_level']), e(trim(preg_replace('~https?://\S+~', '', $r['method']))), fmt($r['rate']), $bar], $rows, $bars);
-    return '<div class="page-heading"><h1>EHP</h1></div>' . skill_tabs($s, true) . '<section class="panel guide-copy"><div class="panel-heading"><h2>' . icon($s['skill']) . e($s['skill']) . '</h2>' . ($cells ? '<span class="muted">Players, last 30 days</span>' : '') . '</div>' . ($cells ? table(['Level', 'Method', 'XP/h', 'Players'], $cells, $s['skill'] . ' rates') . '' : empty_message('Passive combat XP.')) . '</section><p class="guide-credit">Based on 2004Tracker by ' . player_link('pasta', $s['clans']) . '</p>';
+    $chart = $rows ? rate_bars($rows, $d['players']) : empty_message('Passive combat XP.');
+    return '<div class="page-heading"><h1>EHP</h1></div>' . skill_tabs($s, true) . '<section class="panel guide-copy"><div class="panel-heading"><h2>' . icon($s['skill']) . e($s['skill']) . '</h2>' . ($rows ? '<span class="muted">Player rates · Last 30 days</span>' : '') . '</div>' . $chart . '</section><p class="guide-credit">Based on 2004Tracker by ' . player_link('pasta', $s['clans']) . '</p>';
 }
-// A health-bar style column on the guide table: 0–median, median–p75 and p75–p90 of players' training time, a p99 notch and a gold guide marker.
-// Lamps and quest rewards inside short gaps make the very top of the range huge, so the scale stops at the largest p99.
-function rate_bars(array $rows, array $players): array {
-    $short = fn($v) => $v >= 1e6 ? round($v / 1e6, 1) . 'M' : ($v >= 1000 ? round($v / 1000, 1) . 'k' : (string) round($v));
-    $enough = fn($p) => $p && $p['hours'] >= 2; // Under a couple of hours, one player's sessions would be drawn as everyone's.
-    $top = max([...array_column($rows, 'rate'), ...array_map(fn($p) => $p['p99'], array_filter($players, $enough))]) * 1.05;
-    $at = fn($v) => round(100 * min($v, $top) / $top, 2) . '%';
-    return array_map(function ($r) use ($players, $enough, $short, $at) {
+function rate_bars(array $rows, array $players): string {
+    // Under a couple of hours, one player's sessions would be drawn as everyone's.
+    $players = array_filter($players, fn($p) => $p['hours'] >= 2);
+    // Lamps and quest rewards in short gaps skew the maximum, so scale to p99 instead.
+    $top = max([...array_column($rows, 'rate'), ...array_column($players, 'p99')]) * 1.05;
+    $at = fn($v) => round(100 * $v / $top, 2) . '%';
+    $short = fn($v) => $v >= 1e6 ? fmt($v / 1e6, 1) . 'M' : ($v >= 1000 ? fmt($v / 1000, 1) . 'k' : fmt(round($v)));
+    $step = ceil($top / 5000) * 1000;
+    $ticks = '<span>0</span>';
+    for ($v = $step; $v < $top * .95; $v += $step) $ticks .= '<span style="left:' . $at($v) . '">' . ($v / 1000) . 'k</span>';
+
+    $html = '<div class="rate-key muted"><span><i class="seg-guide"></i>Guide XP/h</span>';
+    $labels = [];
+    foreach (['p50', 'p75', 'p90', 'p99'] as $k) {
+        $labels[$k] = '<i class="seg-' . $k . '"></i>' . ($k === 'p50' ? 'Median' : $k);
+        $html .= '<span>' . $labels[$k] . '</span>';
+    }
+    $html .= '<span>Select a row for details</span></div><div class="rates" style="--step:' . $at($step) . '"><div class="rate-head muted"><span>Level</span><span>Method</span><span>XP/h</span><span class="rate-axis">' . $ticks . '</span></div>';
+    foreach ($rows as $r) {
         $p = $players[$r['min_level']] ?? null;
-        // The bracket and guide rate are already on the row; the swatches double as the bar's legend.
-        $stat = fn($swatch, $label, $v) => '<span class="stat">' . ($swatch ? '<span class="swatch ' . $swatch . '"></span>' : '') . $label . ' <b>' . $short($v) . '</b></span>';
-        $detail = $enough($p) ? $stat('seg-p50', 'Median', $p['p50']) . $stat('seg-p75', 'p75', $p['p75']) . $stat('seg-p90', 'p90', $p['p90']) . '<span class="stat"><span class="swatch notch"></span>p99 <b>' . $short($p['p99']) . '</b> XP/hr</span>' : 'Not enough data yet';
-        $bar = $enough($p) ? '<i class="seg-p90" style="width:' . $at($p['p90']) . '"></i><i class="seg-p75" style="width:' . $at($p['p75']) . '"></i><i class="seg-p50" style="width:' . $at($p['p50']) . '"></i><i class="notch" style="left:' . $at($p['p99']) . '"></i>' : '';
-        return '<div class="rate-bar' . ($bar ? '' : ' no-data') . '" data-detail="' . e($detail) . '">' . $bar . '<i class="guide-mark" style="left:' . $at($r['rate']) . '"></i></div>';
-    }, $rows);
+        $bands = $detail = '';
+        if ($p) foreach ($labels as $k => $label) {
+            $bands = '<i class="seg-' . $k . '" style="width:' . $at($p[$k]) . '"></i>' . $bands;
+            $detail .= '<span>' . $label . ' <b>' . $short($p[$k]) . '</b>' . ($k === 'p99' ? ' XP/h' : '') . '</span>';
+        }
+        $method = e(trim(preg_replace('~https?://\S+~', '', $r['method'])));
+        $html .= '<details name="rates"><summary><span>' . e($r['min_level'] . '–' . $r['max_level']) . '</span><span>' . $method . '</span>'
+            . '<span class="rate-values"><span>Guide</span><span title="' . fmt($r['rate']) . ' XP/h">' . $short($r['rate']) . '</span><span>Median</span><span>' . ($p ? $short($p['p50']) : '—') . '</span></span>'
+            . '<span class="rate-tracks"><i class="seg-guide" style="width:' . $at($r['rate']) . '"></i><span>' . ($p ? $bands : 'Not enough player data') . '</span></span></summary>'
+            . '<div class="rate-detail">' . ($p ? $detail : 'Not enough data yet') . '</div></details>';
+    }
+    return $html . '</div>';
 }
 function youtube_url(array $v): string {return e('https://www.youtube.com/watch?v=' . rawurlencode($v['video_id']));}
 function youtube_thumb(array $v): string {return e('https://i.ytimg.com/vi/' . rawurlencode($v['video_id']) . '/mqdefault.jpg');}
@@ -435,7 +451,7 @@ function document(array $s, string $body, string $notice = ''): string {
         [$description, $image] = $s['meta']; $origin = auth_origin('LABS_SITE_ORIGIN');
         $meta = '<meta name="description" content="' . e($description) . '"><meta property="og:site_name" content="Lost City Labs"><meta property="og:title" content="' . ($s['view'] === 'home' ? 'Lost City Labs' : $title . ' · Lost City Labs') . '"><meta property="og:description" content="' . e($description) . '"><meta property="og:url" content="' . e($origin . $s['share']) . '"><meta property="og:image" content="' . e($origin . $image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#dfa18b">';
     }
-    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . ' · Lost City Labs</title>' . $meta . '<link rel="icon" href="/assets/stats.png" sizes="25x24"><link rel="icon" href="/assets/touch-icon.png" sizes="200x200"><link rel="apple-touch-icon" href="/assets/touch-icon.png"><link rel="stylesheet" href="/style.css?v=55"><script src="/app.js?v=19" defer></script><script type="module" src="/chart.js?v=9"></script></head><body' . ($s['view'] !== 'error' && http_response_code() < 400 ? ' data-track-visits' : '') . '>' . $notice . (in_array($s['view'], ['records', 'player'], true) ? achievement_filter() : '') . '<div class="shell' . ($winter ? ' winter' : '') . '"><header class="masthead"><a class="brand" href="/"><img class="mark" src="/assets/' . ($winter ? 'winter/' : '') . 'stats.png" alt="" width="25" height="24"><span>Lost City <b>Lab' . ($winter ? '<span class="hat-s">s</span>' : 's') . '</b></span></a>' . account_nav($s) . '</header><div class="layout"><aside class="sidebar">';
+    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . ' · Lost City Labs</title>' . $meta . '<link rel="icon" href="/assets/stats.png" sizes="25x24"><link rel="icon" href="/assets/touch-icon.png" sizes="200x200"><link rel="apple-touch-icon" href="/assets/touch-icon.png"><link rel="stylesheet" href="/style.css?v=56"><script src="/app.js?v=20" defer></script><script type="module" src="/chart.js?v=9"></script></head><body' . ($s['view'] !== 'error' && http_response_code() < 400 ? ' data-track-visits' : '') . '>' . $notice . (in_array($s['view'], ['records', 'player'], true) ? achievement_filter() : '') . '<div class="shell' . ($winter ? ' winter' : '') . '"><header class="masthead"><a class="brand" href="/"><img class="mark" src="/assets/' . ($winter ? 'winter/' : '') . 'stats.png" alt="" width="25" height="24"><span>Lost City <b>Lab' . ($winter ? '<span class="hat-s">s</span>' : 's') . '</b></span></a>' . account_nav($s) . '</header><div class="layout"><aside class="sidebar">';
     foreach (NAV as $group => $links) {
         $html .= ($group === '' ? '' : '<div class="sidebar-heading">' . $group . '</div>') . '<nav aria-label="' . ($group ?: 'Home') . '">';
         foreach ($links as $view => $label) $html .= '<a href="' . (['home' => '/', 'records' => '/records', 'guides' => '/guides/ehp'][$view] ?? '/' . $view) . '"' . ($view === $s['view'] ? ' aria-current="page"' : '') . '>' . $label . '</a>';

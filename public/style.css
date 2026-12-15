@@ -265,7 +265,7 @@ small.week{margin-left:6px;font-size:10px}
 .bar-plot .you{--bar:var(--gain)}
 .bar-plot span{position:absolute;top:100%;left:50%;transform:translateX(-50%);padding-top:4px;font-size:10px;color:var(--muted)}
 .lamp-plot{margin:18px 0 42px 40px}
-.lamp-plot div{--bar:var(--chart);margin:0 3px;cursor:help}
+.lamp-plot div{--bar:var(--chart);margin:0;background-position:center;background-size:10px 100%;background-repeat:no-repeat;cursor:help}
 .lamp-plot span{padding-top:6px}
 .lamp-plot .icon{margin:0}
 @media(max-width:600px){.lamp-plot div{margin:0 1px}.lamp-plot .icon{transform:scale(.7)}}

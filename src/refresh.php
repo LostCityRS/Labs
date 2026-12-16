@@ -18,6 +18,7 @@ try {
     refresh_ehp_weeks($db, $now);
     refresh_world_xp($db, $now);
     refresh_lamps($db, $now);
+    refresh_training($db, $now);
     // Quiet accounts still need their rolling training window advanced.
     if (intdiv($now, 300000) % 12 === 0) {
         rebuild_similar($db, $now, true);

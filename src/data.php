@@ -55,7 +55,7 @@ function page_state(string $uri, array $params, int $now): array {
     }
     $query = http_build_query($params);
     // Shared links must identify the selected view, not the unfiltered default.
-    $shareQuery = http_build_query(array_intersect_key($params, array_flip(['period', 'skill', 'section', 'board', 'account', 'metric', 'scale', 'day', 'hide', 'lamps', 'page', 'combat', 'chart'])));
+    $shareQuery = http_build_query(array_intersect_key($params, array_flip(['period', 'skill', 'section', 'board', 'account', 'metric', 'scale', 'day', 'hide', 'lamps', 'popular', 'page', 'combat', 'chart'])));
     $share = $canonical . ($shareQuery === '' ? '' : '?' . $shareQuery);
     return compact('view', 'period', 'skill', 'type', 'name', 'chart', 'now', 'canonical', 'clan', 'section', 'share', 'query') + ($view === 'hiscores' ? hiscore_options($params) : []) + ($view === 'clans' ? clan_options($params, $clan === null) : []) + ($view === 'stats' ? stats_options($params) : []) + ($view === 'pkers' ? ['combat' => pker_combat($params)] : []);
 }

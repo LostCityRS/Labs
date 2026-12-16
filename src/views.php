@@ -22,7 +22,7 @@ function clan_icon(string $key): string {
 function clan_link(string $key): string {return '<a href="/clans/' . $key . '">' . e(CLANS[$key]['name']) . clan_icon($key) . '</a>';}
 function segments(array $s, string $key, array $options, string $label): string {
     $html = '<nav class="segments" aria-label="' . e($label) . '">';
-    foreach ($options as $value => $text) $html .= '<a href="' . url($s['canonical'], [$key => $value] + array_intersect_key($s, ['period' => 1, 'metric' => 1, 'scale' => 1, 'day' => 1, 'hide' => 1, 'lamps' => 1])) . '"' . ($s[$key] === $value ? ' aria-current="true"' : '') . '>' . e($text) . '</a>';
+    foreach ($options as $value => $text) $html .= '<a href="' . url($s['canonical'], [$key => $value] + array_intersect_key($s, ['period' => 1, 'metric' => 1, 'scale' => 1, 'day' => 1, 'hide' => 1, 'lamps' => 1, 'popular' => 1])) . '"' . ($s[$key] === $value ? ' aria-current="true"' : '') . '>' . e($text) . '</a>';
     return $html . '</nav>';
 }
 function player_link(string $name, array $clans): string {return '<a href="/player/' . rawurlencode($name) . '">' . player_name($name, $clans) . '</a>';}
@@ -386,22 +386,32 @@ const DAY_COLORS = ['weekday' => '#d9886f', 'saturday' => '#e0cf9c', 'sunday' =>
 function stats_view(array $s, array $d): string {
     $html = '<div class="page-heading"><h1>World stats</h1></div><div class="stats"><div><span>XP gained today</span><strong class="gain">+' . fmt($d['today']) . '</strong></div><div><span>Last 7 days</span><strong class="gain">+' . fmt($d['week'] / 1e6) . 'M</strong></div><div><span>Total XP</span><strong>' . fmt(array_sum($d['totals']) / 1e6) . 'M</strong></div></div>';
     $html .= '<section class="panel graph-panel"><h2>XP gained per day</h2>' . chart([['points' => $d['daily']]], 'World XP gained per UTC day', 'XP', $s, true, ['measure' => 'sum']) . '</section>';
-    $total = array_sum($d['skills']); $skills = array_filter($d['skills'], fn($v) => $v > 0); arsort($skills); $slots = '';
+    // XP mode shares sum to 100%; player mode counts each player in every skill they trained, so its shares overlap.
+    $training = $s['popular'] === 'players';
+    if ($training) {
+        $active = $d['training'][0]['players'] ?? 0;
+        $values = array_map(fn($t) => $t['players'], array_diff_key($d['training'], [0 => 1]));
+        $previous = ($d['training'][0]['previous'] ?? null) === null ? null : array_filter(array_map(fn($t) => $t['previous'], $d['training']));
+        unset($previous[0]);
+    } else {$active = array_sum($d['skills']); $values = $d['skills']; $previous = $d['previous'];}
+    $skills = array_filter($values, fn($v) => $v > 0); arsort($skills); $slots = '';
     // Rank movement against the previous 7 days, once a full previous week exists.
     $before = null;
-    if ($d['previous'] !== null) {$previous = $d['previous']; arsort($previous); $before = array_flip(array_keys($previous));}
+    if ($previous !== null) {arsort($previous); $before = array_flip(array_keys($previous));}
     $rank = 0;
-    foreach ($skills as $type => $xp) {
+    foreach ($skills as $type => $n) {
         $move = $before === null || !isset($before[$type]) ? 0 : $before[$type] - $rank++;
         $arrow = $move > 0 ? '<i class="up" title="Up ' . $move . ' since last week">▲' . $move . '</i>' : ($move < 0 ? '<i class="down" title="Down ' . -$move . ' since last week">▼' . -$move . '</i>' : '');
-        $slots .= '<div class="ehp-slot" tabindex="0" role="img" aria-label="' . e(SKILLS[$type] . ' · ' . fmt($xp) . ' XP · ' . fmt($xp / $total * 100, 1) . '%' . ($move ? ' · ' . ($move > 0 ? 'up ' : 'down ') . abs($move) : '')) . '" title="' . e(SKILLS[$type] . ' · ' . fmt($xp) . ' XP') . '">' . icon(SKILLS[$type]) . '<b>' . fmt($xp / $total * 100, 1) . '%' . $arrow . '</b></div>';
+        $amount = fmt($n) . ($training ? ' player' . ($n === 1 ? '' : 's') : ' XP'); $share = fmt($n / $active * 100, 1) . '%';
+        $slots .= '<div class="ehp-slot" tabindex="0" role="img" aria-label="' . e(SKILLS[$type] . ' · ' . $amount . ' · ' . $share . ($move ? ' · ' . ($move > 0 ? 'up ' : 'down ') . abs($move) : '')) . '" title="' . e(SKILLS[$type] . ' · ' . $amount) . '">' . icon(SKILLS[$type]) . '<b>' . $share . $arrow . '</b></div>';
     }
+    $popular = $training && !$d['training'] ? empty_message('No data yet.') : '<div class="ehp-grid">' . $slots . '</div>' . ($training && $skills ? '<p class="muted clan-total">Active players trained <b>' . fmt(array_sum($skills) / $active, 1) . '</b> skills on average.</p>' : '');
     $cells = [];
     foreach (STATS_TAB as $type) {
         $week = $d['new99s'][7][$type] ?? 0; $month = $d['new99s'][30][$type] ?? 0;
         $cells[$type] = ['<span class="pair">' . fmt($d['nineties'][$type] ?? 0) . ($week ? '<small class="gain">+' . fmt($week) . '</small>' : '') . '</span>', SKILLS[$type] . ' · ' . fmt($d['nineties'][$type] ?? 0) . ' players with 99 · +' . fmt($week) . ' this week · +' . fmt($month) . ' this month'];
     }
-    $html .= '<div class="stats-pair"><section class="panel"><h2>Popular skills</h2><p class="muted">Share of XP gained in the last 7 days.</p><div class="ehp-grid">' . $slots . '</div></section><section class="panel clan-levels"><h2>99s</h2><p class="muted">Tracked players with 99 in each skill.</p>' . skill_grid($cells) . '<p class="muted clan-total"><b>' . fmt(array_sum($d['nineties'])) . '</b> 99s · <b class="gain">+' . fmt(array_sum($d['new99s'][7])) . '</b> this week · <b>' . fmt($d['maxed']) . '</b> maxed</p></section></div>';
+    $html .= '<div class="stats-pair"><section class="panel"><div class="panel-heading"><h2>Popular skills</h2>' . segments($s, 'popular', POPULAR_VIEWS, 'Popular skills view') . '</div><p class="muted">' . ($training ? 'Share of active players who gained XP in each skill in the last 7 days. Players can train several skills.' : 'Share of all XP gained in the last 7 days.') . '</p>' . $popular . '</section><section class="panel clan-levels"><h2>99s</h2><p class="muted">Tracked players with 99 in each skill.</p>' . skill_grid($cells) . '<p class="muted clan-total"><b>' . fmt(array_sum($d['nineties'])) . '</b> 99s · <b class="gain">+' . fmt(array_sum($d['new99s'][7])) . '</b> this week · <b>' . fmt($d['maxed']) . '</b> maxed</p></section></div>';
     $n = count($d['totals']); $sum = array_sum($d['totals']); $held = 0; $curve = [];
     // Log scale: the interesting part is the handful of players at the very top. Every point is an exact share at a real rank.
     foreach ($d['totals'] as $i => $xp) {
@@ -420,7 +430,7 @@ function stats_view(array $s, array $d): string {
         if ($points && !$off) $lines[] = ['points' => $points, 'label' => $label, 'color' => DAY_COLORS[$key] ?? null];
         if ($key !== 'all') {
             $toggle = implode(',', $off ? array_diff($hidden, [$key]) : [...$hidden, $key]);
-            $tag = $points ? 'a href="' . url($s['canonical'], ['day' => 'split', 'hide' => $toggle, 'lamps' => $s['lamps']]) . '" aria-label="' . ($off ? 'Show ' : 'Hide ') . $label . '"' : 'span';
+            $tag = $points ? 'a href="' . url($s['canonical'], ['day' => 'split', 'hide' => $toggle, 'lamps' => $s['lamps'], 'popular' => $s['popular']]) . '" aria-label="' . ($off ? 'Show ' : 'Hide ') . $label . '"' : 'span';
             $legend .= '<' . $tag . ' class="' . ($off || !$points ? 'off' : 'on') . '" style="--chart:' . DAY_COLORS[$key] . '"' . ($key === 'holiday' ? ' title="' . e($holidays) . '"' : '') . '><span>' . $label . ($points ? '' : ' (no days yet)') . '</span></' . ($points ? 'a' : 'span') . '>';
         }
     }

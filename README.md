@@ -27,6 +27,10 @@ For an installation predating XP/hr, create the `xp_brackets` table using its de
 
 For an installation predating the lamp chart, create the `lamps` table using its definition in the schema. Every 5 minutes, the refresh counts a skill's XP from one logout to the next as lamped when it equals one, two or three lamps in a row, each giving 10 XP per level at the time it is rubbed. A lamp used on a skill trained in the same session is missed, and about 6% of matches are ordinary training that happens to equal a lamp, mostly in Woodcutting, Fishing and Mining.
 
+## Training players
+
+For an installation predating the Popular skills player view, create the `training` table using its definition in the schema. The 5-minute refresh fills it; until then the view shows "No data yet". Type 0 holds the players who gained XP in any skill in the last 7 days.
+
 ## Labs visitors
 
 For an existing installation, create the `visits` table using its definition in the schema before deploying visitor tracking. `/stats` counts distinct local-storage IDs, not people; only a UTC day and browser ID are retained. On `/hit`, HTTP 204 means accepted (possibly a repeat ID), and HTTP 200 with `X-Labs-Visit: crawler` means filtered without a write. Unknown automation can still count. Headline totals and returning visitors use the filtered baseline only; legacy data cannot be retroactively filtered. Returning visitors compares the last seven UTC days (including today) with the preceding seven, after 14 full days of filtered tracking.

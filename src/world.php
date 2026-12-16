@@ -3,6 +3,7 @@ const ONLINE_VIEWS = ['all' => 'Average', 'split' => 'By day type'];
 const DAY_TYPES = ['weekday' => 'Weekday', 'saturday' => 'Saturday', 'sunday' => 'Sunday', 'holiday' => 'Holiday'];
 const DAY_MS = 86400000;
 const LAMP_VIEWS = ['xp' => 'XP', 'count' => 'Lamps'];
+const POPULAR_VIEWS = ['xp' => 'XP', 'players' => 'Training players'];
 
 function stats_options(array $params): array {
     $day = parameter($params, 'day', 'all');
@@ -11,7 +12,9 @@ function stats_options(array $params): array {
     if ($hide !== '' && array_diff(explode(',', $hide), array_keys(DAY_TYPES))) throw new InvalidArgumentException("Unknown hidden day type: $hide");
     $lamps = parameter($params, 'lamps', 'xp');
     if (!isset(LAMP_VIEWS[$lamps])) throw new InvalidArgumentException("Unknown lamp view: $lamps");
-    return compact('day', 'hide', 'lamps');
+    $popular = parameter($params, 'popular', 'xp');
+    if (!isset(POPULAR_VIEWS[$popular])) throw new InvalidArgumentException("Unknown popular skills view: $popular");
+    return compact('day', 'hide', 'lamps', 'popular');
 }
 
 // Major US and European public holidays as 'm-d' => name.
@@ -87,6 +90,29 @@ function refresh_lamps(PDO $db, int $now): void {
     error_log('Labs: refreshed lamps, count=' . array_sum(array_column($lamps, 'count')) . ' xp=' . array_sum(array_column($lamps, 'xp')));
 }
 
+// Players who gained XP in [from, to) per skill (type 0: in any skill), by the same rule as xp_gained.
+function training_players(PDO $db, int $from, int $to): array {
+    $players = []; $skills = [];
+    foreach (fetch_rows($db, 'SELECT t.player_id, t.type FROM (SELECT player_id, type, MAX(value) AS hi, MIN(value) AS lo FROM xp WHERE type > 0 AND at >= ? AND at < ? GROUP BY player_id, type) t WHERE t.hi > COALESCE((SELECT p.value FROM xp p WHERE p.player_id = t.player_id AND p.type = t.type AND p.at < ? ORDER BY p.at DESC LIMIT 1), t.lo)', [$from, $to, $from]) as $r) {
+        $players[$r['player_id']] = true;
+        $skills[$r['type']] = ($skills[$r['type']] ?? 0) + 1;
+    }
+    return [0 => count($players)] + $skills;
+}
+
+// Distinct players cannot be summed from frozen days, so cron counts the 7-day window for /stats; previous is NULL until a full previous week exists.
+function refresh_training(PDO $db, int $now): void {
+    $today = intdiv($now, DAY_MS) * DAY_MS;
+    $current = training_players($db, $today - 6 * DAY_MS, $now + 1);
+    $previous = previous_week($db, $today) === null ? null : training_players($db, $today - 13 * DAY_MS, $today - 6 * DAY_MS);
+    transaction($db, 'refreshing training players', function () use ($db, $current, $previous) {
+        $db->exec('DELETE FROM training');
+        $insert = $db->prepare('INSERT INTO training (type, players, previous) VALUES (?, ?, ?)');
+        foreach ($current as $type => $players) $insert->execute([$type, $players, $previous === null ? null : $previous[$type] ?? 0]);
+    });
+    error_log('Labs: refreshed training players, active=' . $current[0]);
+}
+
 // Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length. Binds window start - 1h, start, end.
 const XP_GAPS = '(SELECT player_id, type, lvl, at, prev_at, value - prev_value AS gain, at - prev_at AS ms, (value - prev_value) / 10 / ((at - prev_at) / 3600000) AS rate FROM (SELECT player_id, type, at, value, LAG(at) OVER w AS prev_at, LAG(value) OVER w AS prev_value, LAG(level) OVER w AS lvl FROM xp WHERE at >= ? WINDOW w AS (PARTITION BY player_id, type ORDER BY at)) g WHERE at > ? AND at <= ? AND at - prev_at <= 3600000 AND value > prev_value)';
 
@@ -155,5 +181,6 @@ function world_stats(PDO $db, int $now): array {
         'maxed' => (int) $db->query('SELECT COUNT(*) FROM current WHERE type = 0 AND level >= ' . ((count(SKILLS) - 1) * 99))->fetchColumn(),
         'online' => online_by_hour($db),
         'lamps' => array_column(fetch_rows($db, 'SELECT type, xp, count FROM lamps'), null, 'type'),
+        'training' => array_column(fetch_rows($db, 'SELECT type, players, previous FROM training'), null, 'type'),
     ];
 }

@@ -54,4 +54,18 @@ try {
     $db->exec('DELETE FROM xp WHERE player_id IN (999991, 999992, 999993)');
     $db->exec('DELETE FROM lamps');
 }
-echo "World XP: gains in a window, the unfrozen day after midnight, XP/hr guide brackets and lamps passed\n";
+// Day 30 +- 7: player 1 trains skills 3 and 5 this week (skill 3 only counts from the value before the window), player 2 trains 3, player 3 only has a first observation, player 4 trained 3 last week.
+$now = 30 * DAY_MS + 3600000; $today = 30 * DAY_MS; $week = $today - 6 * DAY_MS; $before = $week - 3 * DAY_MS;
+foreach ([1 => [[3, $before, 1000], [3, $today, 2000], [5, $today, 500], [5, $today + 1000, 900]], 2 => [[3, $today, 700], [3, $today + 1000, 800]], 3 => [[3, $today, 300]], 4 => [[3, $before, 100], [3, $before + 1000, 200], [3, $week, 200]]] as $id => $xp) foreach ($xp as [$type, $at, $value]) $db->prepare('INSERT INTO xp VALUES (?, ?, ?, 1, ?)')->execute([$id, $type, $at, $value]);
+$db->exec("DELETE FROM world_xp");
+$training = fn() => array_column(fetch_rows($db, 'SELECT type, players, previous FROM training ORDER BY type'), null, 'type');
+refresh_training($db, $now);
+if (json_encode($training()) !== json_encode([0 => ['type' => 0, 'players' => 2, 'previous' => null], 3 => ['type' => 3, 'players' => 2, 'previous' => null], 5 => ['type' => 5, 'players' => 1, 'previous' => null]])) throw new RuntimeException('Training players must count each player once per skill and overall, ignoring first observations; got ' . json_encode($training()));
+// A full previous week turns on the comparison, counting a skill nobody trained then as zero.
+for ($day = $today - 13 * DAY_MS; $day < $today - 6 * DAY_MS; $day += DAY_MS) $db->prepare('INSERT INTO world_xp VALUES (?, 0, 0)')->execute([$day]);
+refresh_training($db, $now);
+if (json_encode(array_column($training(), 'previous', 'type')) !== json_encode([0 => 1, 3 => 1, 5 => 0])) throw new RuntimeException('Previous-week players must come from the 7 days before the window; got ' . json_encode($training()));
+$db->exec('DELETE FROM xp WHERE player_id IN (1, 2, 3, 4)');
+$db->exec('DELETE FROM world_xp');
+$db->exec('DELETE FROM training');
+echo "World XP: gains in a window, the unfrozen day after midnight, XP/hr guide brackets, lamps and training players passed\n";

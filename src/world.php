@@ -3,7 +3,7 @@ const ONLINE_VIEWS = ['all' => 'Average', 'split' => 'By day type'];
 const DAY_TYPES = ['weekday' => 'Weekday', 'saturday' => 'Saturday', 'sunday' => 'Sunday', 'holiday' => 'Holiday'];
 const DAY_MS = 86400000;
 const LAMP_VIEWS = ['xp' => 'XP', 'count' => 'Lamps'];
-const POPULAR_VIEWS = ['xp' => 'XP', 'players' => 'Training players'];
+const POPULAR_VIEWS = ['xp' => 'XP', 'sessions' => 'Sessions'];
 
 function stats_options(array $params): array {
     $day = parameter($params, 'day', 'all');
@@ -90,27 +90,46 @@ function refresh_lamps(PDO $db, int $now): void {
     error_log('Labs: refreshed lamps, count=' . array_sum(array_column($lamps, 'count')) . ' xp=' . array_sum(array_column($lamps, 'xp')));
 }
 
-// Players who gained XP in [from, to) per skill (type 0: in any skill), by the same rule as xp_gained.
-function training_players(PDO $db, int $from, int $to): array {
-    $players = []; $skills = [];
-    foreach (fetch_rows($db, 'SELECT t.player_id, t.type FROM (SELECT player_id, type, MAX(value) AS hi, MIN(value) AS lo FROM xp WHERE type > 0 AND at >= ? AND at < ? GROUP BY player_id, type) t WHERE t.hi > COALESCE((SELECT p.value FROM xp p WHERE p.player_id = t.player_id AND p.type = t.type AND p.at < ? ORDER BY p.at DESC LIMIT 1), t.lo)', [$from, $to, $from]) as $r) {
-        $players[$r['player_id']] = true;
-        $skills[$r['type']] = ($skills[$r['type']] ?? 0) + 1;
+// A login session is the gap between two snapshots of a player; it counts for the skill that gained the most EHP in it (Hitpoints is passive, so never).
+// Returns session counts per skill for [from, to) and, when $start < $from, for [$start, $from). A player's first snapshot in range is only a baseline.
+function main_skills(PDO $db, int $start, int $from, int $to): array {
+    $counts = [[], []]; $id = null; $known = []; $snapshot = []; $at = null;
+    $close = function () use (&$known, &$snapshot, &$at, &$counts, $from) {
+        if ($known) {
+            // A skill newly reported (omitted below level 15 before) has no start value, so it cannot show a gain.
+            $after = array_intersect_key($snapshot + $known, $known);
+            $then = calculate_ehp($known); $gains = [];
+            foreach (calculate_ehp($after) as $type => $ehp) if ($type !== 0) $gains[$type] = $ehp - $then[$type];
+            $top = array_keys($gains, max($gains))[0] ?? null;
+            if ($top !== null && $gains[$top] > 1e-9) $counts[$at >= $from ? 0 : 1][$top] = ($counts[$at >= $from ? 0 : 1][$top] ?? 0) + 1;
+        }
+        $known = $snapshot + $known; $snapshot = [];
+    };
+    $query = $db->prepare('SELECT player_id, at, type, value FROM xp WHERE type > 0 AND at >= ? AND at < ? ORDER BY player_id, at, type');
+    $query->execute([$start, $to]);
+    foreach ($query as $r) {
+        if ($id !== $r['player_id'] || $at !== $r['at']) {
+            if ($id !== null) $close();
+            if ($id !== $r['player_id']) $known = [];
+            [$id, $at] = [$r['player_id'], $r['at']];
+        }
+        $snapshot[$r['type']] = $r['value'];
     }
-    return [0 => count($players)] + $skills;
+    if ($id !== null) $close();
+    return $counts;
 }
 
-// Distinct players cannot be summed from frozen days, so cron counts the 7-day window for /stats; previous is NULL until a full previous week exists.
-function refresh_training(PDO $db, int $now): void {
-    $today = intdiv($now, DAY_MS) * DAY_MS;
-    $current = training_players($db, $today - 6 * DAY_MS, $now + 1);
-    $previous = previous_week($db, $today) === null ? null : training_players($db, $today - 13 * DAY_MS, $today - 6 * DAY_MS);
-    transaction($db, 'refreshing training players', function () use ($db, $current, $previous) {
-        $db->exec('DELETE FROM training');
-        $insert = $db->prepare('INSERT INTO training (type, players, previous) VALUES (?, ?, ?)');
-        foreach ($current as $type => $players) $insert->execute([$type, $players, $previous === null ? null : $previous[$type] ?? 0]);
+// Sessions are classified in one pass over both weeks (it takes seconds), so the hourly cron keeps a copy for /stats; previous is NULL until a full previous week exists.
+function refresh_main_skills(PDO $db, int $now): void {
+    $today = intdiv($now, DAY_MS) * DAY_MS; $from = $today - 6 * DAY_MS;
+    $hasPrevious = previous_week($db, $today) !== null;
+    [$current, $previous] = main_skills($db, $hasPrevious ? $today - 13 * DAY_MS : $from, $from, $now + 1);
+    transaction($db, 'refreshing main skills', function () use ($db, $current, $previous, $hasPrevious) {
+        $db->exec('DELETE FROM main_skills');
+        $insert = $db->prepare('INSERT INTO main_skills (type, sessions, previous) VALUES (?, ?, ?)');
+        foreach (array_keys($current + $previous) as $type) $insert->execute([$type, $current[$type] ?? 0, $hasPrevious ? $previous[$type] ?? 0 : null]);
     });
-    error_log('Labs: refreshed training players, active=' . $current[0]);
+    error_log('Labs: refreshed main skills, sessions=' . array_sum($current));
 }
 
 // Same gaps as the player XP/hr chart in chart.js: any gain within an hour, weighted by gap length. Binds window start - 1h, start, end.
@@ -165,6 +184,7 @@ function world_stats(PDO $db, int $now): array {
         foreach ($pending as $type => $gain) $week[$type] = ($week[$type] ?? 0) + $gain;
     }
     foreach (fetch_rows($db, 'SELECT type, SUM(gain) AS gain FROM world_xp WHERE type > 0 AND day >= ? GROUP BY type', [$today - 6 * DAY_MS]) as $r) $week[$r['type']] = ($week[$r['type']] ?? 0) + $r['gain'];
+    $main = fetch_rows($db, 'SELECT type, sessions, previous FROM main_skills');
     $totals = array_map('floatval', array_column(fetch_rows($db, 'SELECT SUM(value) / 10 AS xp FROM current WHERE type > 0 GROUP BY player_id ORDER BY xp DESC'), 'xp'));
     return [
         'first' => $first,
@@ -181,6 +201,7 @@ function world_stats(PDO $db, int $now): array {
         'maxed' => (int) $db->query('SELECT COUNT(*) FROM current WHERE type = 0 AND level >= ' . ((count(SKILLS) - 1) * 99))->fetchColumn(),
         'online' => online_by_hour($db),
         'lamps' => array_column(fetch_rows($db, 'SELECT type, xp, count FROM lamps'), null, 'type'),
-        'training' => array_column(fetch_rows($db, 'SELECT type, players, previous FROM training'), null, 'type'),
+        'sessions' => array_map('intval', array_column($main, 'sessions', 'type')),
+        'previous_sessions' => $main && $main[0]['previous'] !== null ? array_map('intval', array_column($main, 'previous', 'type')) : null,
     ];
 }

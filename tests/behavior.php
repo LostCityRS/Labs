@@ -148,7 +148,7 @@ foreach (['ehp' => 'Levels gained', 'xp' => 'XP gained'] as $metric => $heading)
     $html = clan_hiscores_view(page_state('/clans', ['metric' => $metric], $now), $emptyClans);
     expect(str_contains($html, '>' . $heading . '</th>'), "Clan gains must declare their actual unit: $metric");
 }
-$world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]], 'lamps' => [6 => ['xp' => 9600.0, 'count' => 17], 21 => ['xp' => 24850.0, 'count' => 48], 12 => ['xp' => 20.0, 'count' => 1]], 'training' => [0 => ['type' => 0, 'players' => 8, 'previous' => 7], 3 => ['type' => 3, 'players' => 4, 'previous' => 5], 5 => ['type' => 5, 'players' => 8, 'previous' => 2], 6 => ['type' => 6, 'players' => 2, 'previous' => 0]]];
+$world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]], 'lamps' => [6 => ['xp' => 9600.0, 'count' => 17], 21 => ['xp' => 24850.0, 'count' => 48], 12 => ['xp' => 20.0, 'count' => 1]], 'sessions' => [5 => 6, 6 => 3, 3 => 1], 'previous_sessions' => [3 => 5, 5 => 4, 6 => 1]];
 http_response_code(200);
 expect(str_contains(document(['view' => 'stats'], ''), ' data-track-visits'), 'Successful public pages must enable visitor tracking');
 expect(!str_contains(document(['view' => 'error'], ''), ' data-track-visits'), 'Error documents must never enable tracking');
@@ -167,12 +167,12 @@ $html = stats_view(page_state('/stats', [], $now), $world);
 expect(preg_match_all('/data-skill="(\\w+)"/', explode('Who holds the XP', explode('Genie lamps', $html)[1])[0], $m) && $m[1] === ['Runecrafting', 'Prayer', 'Firemaking'] && str_contains($html, 'data-v="28.0K"') && str_contains($html, 'title="Runecrafting · 24,850 XP · 48 lamps"') && str_contains($html, 'title="Firemaking · 20 XP · 1 lamp"'), 'Lamps must sort by XP above Who holds the XP, with a one-decimal K axis');
 $html = stats_view(page_state('/stats', ['lamps' => 'count', 'day' => 'split'], $now), $world);
 expect(str_contains($html, 'data-v="36"') && str_contains($html, 'Lamps rubbed') && str_contains($html, 'hide=weekday&amp;lamps=count'), 'The lamp count view must scale to counts and survive day-type links');
-$html = stats_view(page_state('/stats', ['popular' => 'players', 'day' => 'split'], $now), $world);
-expect(preg_match_all('/<b>([\d.]+%)(?:<i[^>]*>[^<]*<\/i>)?<\/b>/', explode('Players can train', $html)[1], $m) && array_slice($m[1], 0, 3) === ['100.0%', '50.0%', '25.0%'], 'Player shares must divide by active players, so they can sum past 100%');
-expect(str_contains($html, 'title="Ranged · 8 players"') && str_contains($html, 'Active players trained <b>1.8</b> skills on average') && str_contains($html, 'popular=players') && str_contains($html, 'Training players</a>'), 'Player mode must label counts, state the overlap and survive day-type links');
-expect(str_contains($html, '<i class="up" title="Up 1 since last week">') && str_contains($html, '<i class="down" title="Down 1 since last week">'), 'Player rank movement must compare against last week\'s player counts');
-$html = stats_view(page_state('/stats', ['popular' => 'players'], $now), ['training' => []] + $world);
-expect(str_contains($html, 'No data yet.'), 'The player view must say so until cron has filled it');
+$html = stats_view(page_state('/stats', ['popular' => 'sessions', 'day' => 'split'], $now), $world);
+expect(preg_match_all('/<b>([\d.]+%)/', explode('Share of login', $html)[1], $m) && array_slice($m[1], 0, 3) === ['60.0%', '30.0%', '10.0%'], 'Session shares must divide by all classified sessions');
+expect(str_contains($html, 'title="Ranged · 6 sessions"') && str_contains($html, 'title="Strength · 1 session"') && str_contains($html, 'popular=sessions') && str_contains($html, '>Sessions</a>') && str_contains($html, 'gained the most EHP'), 'Session mode must label counts, say how sessions are classified and survive day-type links');
+expect(str_contains($html, '<i class="up" title="Up 1 since last week">') && str_contains($html, '<i class="down" title="Down 2 since last week">'), 'Session rank movement must compare against last week\'s session counts');
+$html = stats_view(page_state('/stats', ['popular' => 'sessions'], $now), ['sessions' => [], 'previous_sessions' => null] + $world);
+expect(str_contains($html, 'No data yet.'), 'The session view must say so until cron has filled it');
 try {page_state('/stats', ['popular' => 'nonsense'], $now); throw new LogicException('Unknown popular skills views must fail');}
 catch (InvalidArgumentException $e) {}
 try {page_state('/stats', ['lamps' => 'nonsense'], $now); throw new LogicException('Unknown lamp views must fail');}

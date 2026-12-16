@@ -18,11 +18,11 @@ try {
     refresh_ehp_weeks($db, $now);
     refresh_world_xp($db, $now);
     refresh_lamps($db, $now);
-    refresh_training($db, $now);
     // Quiet accounts still need their rolling training window advanced.
     if (intdiv($now, 300000) % 12 === 0) {
         rebuild_similar($db, $now, true);
         refresh_xp_brackets($db, $now);
+        refresh_main_skills($db, $now);
         try {refresh_clan_videos($db);} finally {refresh_youtube_videos($db, $now, 'youtube_feed', 'youtube_unavailable');}
     }
 }

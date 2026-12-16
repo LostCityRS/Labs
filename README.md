@@ -27,9 +27,9 @@ For an installation predating XP/hr, create the `xp_brackets` table using its de
 
 For an installation predating the lamp chart, create the `lamps` table using its definition in the schema. Every 5 minutes, the refresh counts a skill's XP from one logout to the next as lamped when it equals one, two or three lamps in a row, each giving 10 XP per level at the time it is rubbed. A lamp used on a skill trained in the same session is missed, and about 6% of matches are ordinary training that happens to equal a lamp, mostly in Woodcutting, Fishing and Mining.
 
-## Training players
+## Popular skills by session
 
-For an installation predating the Popular skills player view, create the `training` table using its definition in the schema. The 5-minute refresh fills it; until then the view shows "No data yet". Type 0 holds the players who gained XP in any skill in the last 7 days.
+For an installation predating the Sessions view, create the `main_skills` table using its definition in the schema. The hourly refresh fills it; until then the view shows "No data yet". A login session is the gap between two snapshots of a player, counted for the skill that gained the most EHP in it. Hitpoints is passive and never wins; sessions gaining no EHP are skipped, and a player's first snapshot in the window is only a baseline.
 
 ## Labs visitors
 

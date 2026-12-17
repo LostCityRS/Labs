@@ -107,6 +107,17 @@ const date = new Intl.DateTimeFormat('en-GB', {timeZone:'UTC', day:'numeric', mo
 const clock = new Intl.DateTimeFormat('en-GB', {timeZone:'UTC', hour:'2-digit', minute:'2-digit'});
 const compact = new Intl.NumberFormat('en-GB', {notation:'compact', maximumFractionDigits:1});
 
+const stamp = t => `${date.format(t)} ${clock.format(t)}`;
+
+export function chartEvents(events, start, end, x) {
+  return events.filter(({at,until}) => until === undefined ? at >= start && at <= end : at < end && until > start)
+    .map(({at,until,text}) => {
+      const left = x(Math.max(at,start)), right = until === undefined ? left : x(Math.min(until,end));
+      const when = until === undefined ? stamp(at) : `${stamp(at)} – ${stamp(until)}`;
+      return {left,right,when:when+' UTC',text};
+    });
+}
+
 function render(wrap, input) {
   const data = input.samples ? playerChart(input) : input;
   const {now, daily, lines, unit, measure = 'delta', marker: nowMarker} = data;
@@ -152,6 +163,11 @@ function render(wrap, input) {
       const v = lo+i*step;
       svg += `<path class="${v===0?'hover-zero':'hover-grid'}" d="M${left},${y(v)}H${right}"/><text x="${left-6}" y="${y(v)+3}" text-anchor="end">${compact.format(v)}${unit === '%' ? '%' : ''}</text>`;
     }
+    const events = chartEvents(data.events ?? [],start,end,x);
+    for (const {left:a,right:b} of events) {
+      svg += a === b ? `<path class="event-point" d="M${a},${top}V${bottom}"/>`
+        : `<rect class="event-band" x="${a}" y="${top}" width="${b-a}" height="${bottom-top}"/><path class="event-edge" d="M${a},${top}H${b}"/>`;
+    }
     let labels;
     if (axis) {
       labels = data.axis.ticks.filter((_,i,all) => width >= 440 || i%2 === 0 || i === all.length-1).map(([at,text]) => [x(at),text]);
@@ -161,7 +177,6 @@ function render(wrap, input) {
       labels = days.map((t,i) => [x(t+day/2), t === Math.floor(now/day)*day ? 'Today' : date.format(t), i])
         .filter(([px,,i]) => i === days.length-1 || (lastX-px >= 49 && i%every === 0));
     } else if (zoomed()) {
-      const stamp = t => `${date.format(t)} ${clock.format(t)}`;
       labels = [[left, stamp(start)], [x((start+end)/2), stamp((start+end)/2)], [right, stamp(end)]];
     } else {
       const span = end-start, unitMs = span <= 2*day ? 3_600_000 : day, ago = ms => `${ms/unitMs}${unitMs === day ? 'd' : 'h'} ago`;
@@ -186,8 +201,26 @@ function render(wrap, input) {
     const plot = wrap.querySelector('svg');
     const marker = plot.querySelector('.hover-marker'), guide = marker.querySelector('line'), circles = [...marker.querySelectorAll('circle')];
     const range = plot.querySelector('.hover-range'), hit = plot.querySelector('.hover-hit');
+    for (const note of events) {
+      const entry = document.createElement('div');
+      entry.className = 'chart-event';
+      entry.style.setProperty('--at', (note.left+note.right)/2+'px');
+      entry.innerHTML = `<button type="button"></button><span><b>${note.when}</b><br></span>`;
+      const button = entry.querySelector('button');
+      button.setAttribute('aria-label', note.when+': '+note.text);
+      button.onclick = () => button.focus();
+      entry.querySelector('span').append(note.text);
+      wrap.append(entry);
+      note.button = button;
+    }
+    function highlight(px) {
+      for (const {left,right,button} of events) {
+        button.classList.toggle('active', px !== null && Math.abs(px-(left+right)/2) <= Math.max(7,(right-left)/2));
+      }
+    }
     let pinned = false, active = -1, gesture = null;
     clear = () => {
+      highlight(null);
       marker.setAttribute('visibility','hidden');
       marker.removeAttribute('data-pinned');
       range.setAttribute('visibility','hidden');
@@ -196,6 +229,7 @@ function render(wrap, input) {
     };
     clear();
     function show(px, announce = false) {
+      highlight(px);
       const t = time(px);
       const values = lines.map(l => valueAt(l.points, t, daily));
       const when = axis ? axis.one(heldAt(t), data.axis.total) : daily ? date.format(t) : `${date.format(t)} ${clock.format(t)} UTC`;
@@ -212,6 +246,7 @@ function render(wrap, input) {
       if (announce) status.textContent = readout.textContent;
     }
     function showRange(a, b, announce = false) {
+      highlight(null);
       const from = time(Math.min(a,b)), to = time(Math.max(a,b));
       const values = lines.map(l => windowValue(l.points, from, to, daily, measure));
       const length = axis ? axis.range(heldAt(from), heldAt(to), data.axis.total) : windowLength(from, to, daily, measure);
@@ -271,7 +306,7 @@ function render(wrap, input) {
     plot.addEventListener('blur', () => { if (!pinned) clear(); });
   }
   document.addEventListener('pointerdown', event=>{ if (!wrap.contains(event.target) || !event.target.closest('.hover-hit')) clear(); });
-  document.addEventListener('keydown', event=>{ if (event.key==='Escape') clear(); });
+  document.addEventListener('keydown', event=>{ if (event.key==='Escape') { clear(); wrap.querySelector('.chart-event button:focus')?.blur(); } });
   new ResizeObserver(draw).observe(wrap);
   draw();
 }

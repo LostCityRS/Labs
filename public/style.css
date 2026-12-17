@@ -68,6 +68,15 @@ strong,b{font-weight:600}
 @media(max-width:620px){.chart-readout.multi{min-height:4.05em}}
 .chart-key::before{content:'';display:inline-block;width:9px;height:2px;margin-right:4px;vertical-align:middle;background:var(--chart)}
 .hover-hit{fill:transparent;cursor:crosshair}
+.event-band{fill:#d6b566;fill-opacity:.12}
+.event-edge,.event-point{stroke:#d6b566}
+.event-point{stroke-dasharray:4 3}
+.hover-plot:has(.chart-event){position:relative;padding-top:16px}
+.chart-event button{position:absolute;top:3px;left:calc(var(--at) - 12px);width:24px;height:24px;border:0;padding:0;background:transparent url('assets/event.png') center no-repeat;image-rendering:pixelated}
+.chart-event span{display:none;position:absolute;bottom:100%;left:clamp(0px,var(--at) - 134px,100% - 268px);width:min(268px,100%);padding:3px 5px;border:1px solid #000;box-shadow:2px 2px #000;background:#ffffdf;color:black;text-align:left;font:12px/1.35 Arial,sans-serif;pointer-events:none;z-index:1}
+.chart-event button:is(:hover,:focus,.active)+span{display:block}
+@media(max-width:900px){.graph-panel:has(.chart-event button:is(:hover,:focus,.active))>:is(.muted,.chart-readout){visibility:hidden}}
+@media(min-width:901px){.chart-event span{left:clamp(90px,var(--at) - 134px,100% - 458px)}}
 .detail-grid,.home-grid{display:grid;grid-template-columns:minmax(0,1fr) 215px;gap:20px}
 .home-grid{grid-template-columns:minmax(0,1fr) 240px}
 .skills-panel{padding:0}

@@ -2,9 +2,16 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const js = readFileSync(new URL('../public/chart.js', import.meta.url));
-const {xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
+const {chartEvents, xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
 const day = 86_400_000;
 const start = 10 * day;
+const events = [{at:start,until:start+day,text:'Range'}, {at:start+day,text:'Update'}];
+const clipped = chartEvents(events,start+day/2,start+2*day,t=>(t-start)/day);
+assert.deepEqual(clipped, [
+  {left:.5,right:1,when:'11 Jan 00:00 – 12 Jan 00:00 UTC',text:'Range'},
+  {left:1,right:1,when:'12 Jan 00:00 UTC',text:'Update'},
+]);
+assert.deepEqual(chartEvents(events,start+2*day,start+3*day,t=>t), []);
 const samples = [[start-2000, 999900], [start-1000, 1000000], [start, 1000500], [start+3000, 1008300], [start+2*day, 1010000]];
 const {points, baseline} = xpSeries({samples, start, now:start+day-1, days:0});
 assert.equal(baseline, true);

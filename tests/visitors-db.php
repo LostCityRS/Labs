@@ -63,6 +63,7 @@ expect(visitor_stats($db, $today)['counts'][1] === 2, 'Crawler pings must not wr
 $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 lc-launcher/1.0.3 Chrome/132.0.6834.83 Electron/34.0.0 Safari/537.36';
 foreach ([1, 2] as $_) expect(visitor_routes($db, '/hit', $today) && http_response_code() === 204, 'Same-origin normal browser pings must succeed without content');
 expect(visitor_stats($db, $today)['counts'][1] === 3, 'Normal repeat loads must count once');
+expect((int) $db->query('SELECT total FROM page_hits WHERE id = 1')->fetchColumn() === 2, 'Only the two normal loads count toward the page counter, including the repeat');
 record_visit($db, $ids[1], $start + DAY_MS);
 record_visit($db, $ids[1], $start + 13 * DAY_MS);
 expect(visitor_stats($db, $start + 14 * DAY_MS - 1)['returning'] === null, 'Partial fourteenth day must not activate returning visitors');

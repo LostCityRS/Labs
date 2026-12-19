@@ -12,7 +12,13 @@ function visitor_routes(PDO $db, string $path, int $now): bool {
         http_response_code(200);
         return true;
     }
-    record_visit($db, parameter($_POST, 'visitor'), $now);
+    $hits = transaction($db, 'recording page view', function () use ($db, $now) {
+        record_visit($db, parameter($_POST, 'visitor'), $now);
+        // LAST_INSERT_ID is connection-local even when other visitors arrive concurrently.
+        $db->exec('INSERT INTO page_hits (id, total) VALUES (1, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE total = LAST_INSERT_ID(total + 1)');
+        return $db->lastInsertId();
+    });
+    header('X-Labs-Views: ' . $hits);
     http_response_code(204);
     return true;
 }

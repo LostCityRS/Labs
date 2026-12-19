@@ -1,0 +1,1 @@
+Before changing the look or interaction of Lost City Labs, read [the design language](DESIGN.md). Keep agreed decisions there, not in this file. Treat open questions and historical references as research, not approval to redesign the site.

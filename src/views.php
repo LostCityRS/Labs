@@ -1,8 +1,7 @@
 <?php
 require_once __DIR__ . '/data.php';
 require_once __DIR__ . '/achievements.php';
-// The unnamed first group has no heading.
-const NAV = ['' => ['home' => 'Home'], 'Rankings' => ['hiscores' => 'Hiscores', 'records' => 'Records', 'clans' => 'Clans'], 'World' => ['stats' => 'World stats', 'players' => 'Players online', 'pkers' => 'Active PKers'], 'Community' => ['guides' => 'EHP rates', 'youtube' => 'YouTube']];
+const NAV = ['home' => 'Home', 'hiscores' => 'Hiscores', 'records' => 'Records', 'clans' => 'Clans', 'stats' => 'World stats', 'players' => 'Players online', 'pkers' => 'Active PKers', 'guides' => 'EHP rates', 'youtube' => 'YouTube'];
 
 function e($text): string {return htmlspecialchars((string) $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');}
 function fmt($number, int $decimals = 0): string {return number_format($decimals ? (float) $number : floor((float) $number), $decimals, '.', ',');}
@@ -95,7 +94,7 @@ function recent_levels(array $rows): string {
 }
 // $lines: one or more ['points' => [['at', 'value'], ...], 'label' => ?string, 'color' => ?string], in display units.
 // $options: measure ('delta' between the window's ends, or 'sum' of daily values), signed, height, decimals,
-// marker [at, label], and for non-time x: start, end, zero and axis ['format' => 'hour'|'players', 'total' => players (players only), 'ticks' => [[at, label], ...]], and suffix appended to readout values.
+// For non-time x: start, end, zero and axis ['format' => 'hour'|'players', 'total' => players (players only), 'ticks' => [[at, label], ...]], and suffix appended to readout values.
 function chart(array $lines, string $name, string $unit, array $s, bool $daily = false, array $options = []): string {
     $ats = array_column(array_merge(...array_column($lines, 'points')), 'at');
     if (!$ats) return empty_message($daily ? "No $name data yet." : "No $name data in the last {$s['period']}.");
@@ -117,7 +116,13 @@ function ehp_inventory(array $ehp, string $name): string {
     return $html . '</div></div></section>';
 }
 function home_view(array $s, array $d): string {
-    $html = '<h1 class="sr-only">Lost City Labs</h1>' . search_form() . '<div class="home-grid"><div><section class="panel"><div class="panel-heading"><h2>Most XP gained</h2>' . period_control($s) . '</div><div class="toolbar">' . skill_select($s) . '</div>' . table(['Rank', 'Player', 'XP'], array_map(fn($g, $i) => [$i + 1, player_link($g['name'], $s['clans']), '<span class="gain">+' . xp($g['gain']) . '</span>'], $d['gainers'], array_keys($d['gainers'])), 'Most XP gained') . '</section><section class="panel"><div class="panel-heading"><h2>Newly tracked players</h2></div>' . table(['Player', 'Total level', 'First tracked'], array_map(fn($p) => [player_link($p['name'], $s['clans']), fmt($p['level']), ago($p['first_seen'], $s['now'])], $d['newest']), 'Newly tracked players') . '</section></div><aside><section class="panel"><h2>Recent 99s</h2>' . recent_99s($d['nineties'], $s['now'], $s['clans']) . '</section>';
+    $rows = [];
+    foreach ($d['gainers'] as $i => $g) {
+        $width = 100 * $g['gain'] / $d['gainers'][0]['gain'];
+        $rows[] = [$i + 1, player_link($g['name'], $s['clans']), '<span class="xp-bar" style="width:' . round($width, 2) . '%"></span><span class="gain">+' . xp($g['gain']) . '</span>'];
+    }
+    $html = '<h1 class="sr-only">Lost City Labs</h1><section id="gains" class="panel"><div class="panel-heading"><h2><img src="/assets/site/gains.png" alt="Most XP gained"></h2>' . skill_select($s) . period_control($s) . '</div>' . table(['Rank', 'Player', 'XP'], $rows, 'Most XP gained') . '</section>';
+    $html .= '<div class="home-grid"><div><section class="panel"><h2>Recent 99s</h2>' . recent_99s($d['nineties'], $s['now'], $s['clans']) . '</section><section class="panel"><div class="panel-heading"><h2>Newly tracked players</h2></div>' . table(['Player', 'Total level', 'First tracked'], array_map(fn($p) => [player_link($p['name'], $s['clans']), fmt($p['level']), ago($p['first_seen'], $s['now'])], $d['newest']), 'Newly tracked players') . '</section></div><aside>';
     if (isset($d['weekly'])) {
         $html .= '<section class="panel weekly"><h2>Top EHP</h2>' . (!$d['weekly'] ? empty_message('No weekly winners yet.') : '');
         foreach ($d['weekly'] as $r) $html .= '<div class="winner"><small>' . e($r['week']) . '</small>' . player_link($r['name'], $s['clans']) . '<b>' . ehp($r['ehp']) . ' <span>EHP</span></b></div>';
@@ -125,7 +130,7 @@ function home_view(array $s, array $d): string {
     }
     $html .= '<section class="panel recent-videos"><div class="panel-heading"><h2>Recent videos</h2><a href="/youtube">All →</a></div>' . ($d['videos'] ? '' : empty_message('None in the last 12 hours.'));
     foreach ($d['videos'] as $v) $html .= '<a class="video" href="' . youtube_url($v) . '" target="_blank" rel="noopener" title="' . e($v['title']) . '"><img src="' . youtube_thumb($v) . '" alt="" loading="lazy" width="80" height="45"><span>' . e($v['title']) . '</span><small>' . e($v['channel']) . ' · ' . ago($v['published_at'], $s['now']) . '</small></a>';
-    return $html . '</section>' . poll_panel($s, $d['poll']) . '</aside></div>';
+    return $html . '</section></aside></div>' . poll_panel($s, $d['poll']) . world_hours($s, $d['hours']);
 }
 function player_xp_chart(array $s, array $history): string {
     $samples = [];
@@ -134,7 +139,7 @@ function player_xp_chart(array $s, array $history): string {
     $data = ['samples' => $samples, 'start' => player_xp_start($s['period'], $s['now']), 'now' => $s['now'], 'days' => $s['period'] === '24h' || $rate ? 0 : intdiv(PERIODS[$s['period']], DAY_MS)] + ($rate ? ['mode' => 'rate'] : []);
     $toggle = '<nav class="segments" aria-label="Chart">';
     foreach (['xp' => 'XP gained', 'rate' => 'XP/hr'] as $chart => $label) $toggle .= '<a href="' . url($s['canonical'], ['period' => $s['period'], 'skill' => $s['skill']] + ($chart === 'rate' ? ['chart' => 'rate'] : [])) . '"' . ($s['chart'] === $chart ? ' aria-current="true"' : '') . '>' . $label . '</a>';
-    return '<section class="panel graph-panel player-xp" id="xp-chart"><div class="panel-heading"><h2>' . ($s['type'] === 0 ? '' : e($s['skill']) . ' ') . ($rate ? 'XP per hour' : 'XP gained') . '</h2><div class="chart-controls">' . $toggle . '</nav>' . period_control($s) . '</div></div><div class="hover-controls">' . skill_select($s) . '<span class="hover-readout"></span></div><div class="hover-plot" data-chart="' . e(json_encode($data, JSON_THROW_ON_ERROR)) . '"></div>' . ($rate ? '<p class="rate-summary"></p>' : '') . '<span class="sr-only hover-status" role="status"></span><noscript>Enable JavaScript to view XP history.</noscript></section>';
+    return '<section class="panel graph-panel player-xp" id="xp-chart"><div class="panel-heading"><h2>' . e($s['skill']) . '</h2><div class="chart-controls">' . $toggle . '</nav>' . period_control($s) . '</div></div><div class="hover-controls">' . skill_select($s) . '<span class="hover-readout"></span></div><div class="hover-plot" data-chart="' . e(json_encode($data, JSON_THROW_ON_ERROR)) . '"></div>' . ($rate ? '<p class="rate-summary"></p>' : '') . '<span class="sr-only hover-status" role="status"></span><noscript>Enable JavaScript to view XP history.</noscript></section>';
 }
 function player_view(array $s, ?array $d): string {
     if ($d === null) return '<div class="page-heading"><div><h1>' . player_name($s['name'], $s['clans']) . '</h1>' . historical_badges($s['name'], $s['now']) . '</div></div>' . empty_message('Not tracked yet.') . search_form(str_replace('_', ' ', $s['name']));
@@ -157,7 +162,7 @@ function player_view(array $s, ?array $d): string {
     }
     $headers = $ehp === null ? ['Skill', 'Level'] : ['Skill', 'Level', 'EHP'];
     array_push($headers, 'Experience', 'Rank', 'Gained');
-    return '<div class="page-heading"><div><div class="eyebrow">Player</div><h1>' . main_skill($ehp) . player_name($s['name'], $s['clans']) . '</h1>' . historical_badges($s['name'], $s['now']) . '<span class="muted">Updated ' . ago(max(array_column($d['stats'], 'at')), $s['now']) . '</span></div><div class="rank"><span>Overall rank</span><strong>' . ($overall ? '<a href="https://2004.lostcity.rs/hiscores?category=0&amp;rank=' . (int) $overall['rank'] . '" target="_blank" rel="noopener">' . fmt($overall['rank']) . '</a>' : '–') . '</strong></div></div><div class="stats"><div><span>Total level</span><strong>' . ($overall ? fmt($overall['level']) : '–') . '</strong></div><div><span>Total XP</span><strong>' . ($overall ? xp($overall['value']) : '–') . '</strong></div><div><span>Gained</span><strong class="gain">' . ($overall ? '+' . xp($overall['gain']) : '–') . '</strong></div></div><div class="detail-grid"><div>' . player_xp_chart($s, $d['history']) . '<section class="panel skills-panel"><div class="panel-heading"><h2>Skills</h2></div>' . table($headers, $rows, 'Player skills') . '</section></div><aside><section class="panel"><h2>Recent levels</h2>' . recent_levels($d['levels']) . '</section>' . ($ehp === null ? '' : ehp_inventory($ehp, $s['name'])) . held_records($d['records']) . similar_panel($d['similar']) . '</aside></div>';
+    return '<div class="page-heading"><div><h1>' . main_skill($ehp) . display_name($s['name']) . implode('', array_map(fn($clan) => '<a href="/clans/' . $clan . '">' . clan_icon($clan) . '</a>', $s['clans'][$s['name']] ?? [])) . '</h1>' . historical_badges($s['name'], $s['now']) . '<span class="muted">Updated ' . ago(max(array_column($d['stats'], 'at')), $s['now']) . '</span></div><div class="rank"><span>Overall rank</span><strong>' . ($overall ? '<a href="https://2004.lostcity.rs/hiscores?category=0&amp;rank=' . (int) $overall['rank'] . '" target="_blank" rel="noopener">' . fmt($overall['rank']) . '</a>' : '–') . '</strong></div></div><div class="stats"><div><span>Total level</span><strong>' . ($overall ? fmt($overall['level']) : '–') . '</strong></div><div><span>Total XP</span><strong>' . ($overall ? xp($overall['value']) : '–') . '</strong></div><div><span>Gained</span><strong class="gain">' . ($overall ? '+' . xp($overall['gain']) : '–') . '</strong></div></div><div class="detail-grid"><div>' . player_xp_chart($s, $d['history']) . '<section class="panel skills-panel"><div class="panel-heading"><h2>Skills</h2></div>' . table($headers, $rows, 'Player skills') . '</section></div><aside><section class="panel"><h2>Recent levels</h2>' . recent_levels($d['levels']) . '</section>' . ($ehp === null ? '' : ehp_inventory($ehp, $s['name'])) . held_records($d['records']) . similar_panel($d['similar']) . '</aside></div>';
 }
 function similar_panel(array $players): string {
     $html = '<section class="panel similar-players"><h2>Similar players</h2>';
@@ -229,9 +234,10 @@ function players_view(array $s, array $d): string {
     $events = [
         ['at' => strtotime('2026-11-28 11:00 UTC') * 1000, 'until' => strtotime('2026-11-29 13:00 UTC') * 1000, 'text' => 'Jagex login outage and email delays.'],
     ];
-    $panel = fn($title, $note, $body) => '<section class="panel graph-panel"><div class="panel-heading"><h2>' . e($title) . '</h2></div><p class="muted">' . e($note) . '</p>' . $body . '</section>';
-    return '<div class="page-heading"><h1>Players</h1></div>' . $panel('Daily observed players', 'Tracked accounts observed per completed UTC day', $d['observed'] ? chart([['points' => $d['observed']]], 'Daily observed players', 'players', $s, true) : empty_message('No complete days yet.'))
-        . $panel('Players online', 'Hourly average', chart([['points' => $d['online']]], 'Players online', 'players', array_replace($s, ['period' => '30d']), false, ['zero' => true, 'zoom' => true, 'events' => $events]));
+    $graph = chart([['points' => $d['online']]], 'Players online', 'players', array_replace($s, ['period' => '30d']), false, ['height' => 230, 'fill' => true, 'grid' => true, 'zero' => true, 'zoom' => true, 'events' => $events]);
+    $daily = $d['observed'] ? chart([['points' => $d['observed']]], 'Daily observed players', 'players', $s, true, ['distinct' => $d['distinct'], 'fill' => true]) : empty_message('No complete days yet.');
+    return '<section class="panel graph-panel silver"><div class="panel-heading"><h1>Players online</h1><small>Hourly average · 30 days</small></div>' . $graph . '</section>'
+        . '<section class="panel graph-panel observed"><div class="panel-heading"><h2>Daily observed players</h2></div><p class="muted">Tracked accounts per completed UTC day. Drag or use Shift + arrows to count distinct accounts.</p>' . $daily . '</section>';
 }
 function guides_view(array $s, array $d): string {
     $rows = $d['skills'][$s['skill']] ?? throw new RuntimeException('Missing skill guide');
@@ -280,7 +286,7 @@ function youtube_age(int $at, int $now): string {
     return "$n $unit" . ($n > 1 ? 's' : '') . ' ago';
 }
 function youtube_view(array $s, array $d): string {
-    $html = '<div class="page-heading"><div><h1>YouTube</h1><span class="muted">Help the community grow! Likes, subscribes, and comments boost 2004scape content to more people on YouTube!</span></div></div><section class="panel">' . ($d['videos'] ? '' : empty_message('No videos yet.')) . '<div class="yt-grid">';
+    $html = '<div class="page-heading"><div><h1>Latest films</h1></div></div><section class="panel">' . ($d['videos'] ? '' : empty_message('No videos yet.')) . '<div class="yt-grid">';
     foreach ($d['videos'] as $v) {
         $html .= '<article><a href="' . youtube_url($v) . '" target="_blank" rel="noopener"><img src="' . youtube_thumb($v) . '" alt="" loading="lazy" width="320" height="180"></a><div><h2><a href="' . youtube_url($v) . '" target="_blank" rel="noopener">' . e($v['title']) . '</a></h2><small><a href="https://www.youtube.com/channel/' . e($v['channel_id']) . '" target="_blank" rel="noopener">' . e($v['channel']) . '</a></small><small>' . fmt($v['views']) . ' views · <time title="' . gmdate('j M Y H:i', (int) ($v['published_at'] / 1000)) . ' UTC">' . youtube_age($v['published_at'], $s['now']) . '</time></small></div></article>';
     }
@@ -291,27 +297,30 @@ function youtube_view(array $s, array $d): string {
     foreach ($shown as $i => $page) $html .= ($i && $page - $shown[$i - 1] > 1 ? '<span class="gap">…</span>' : '') . $link($page, (string) $page);
     return $html . ($d['page'] < $d['pages'] ? $link($d['page'] + 1, 'Older ›') : '') . '</nav></div></section>';
 }
-// Each card's two columns fill downwards: Attack, Strength, Defence, Hitpoints, then Ranged, Magic, Prayer.
 const PKER_SLOTS = [1, 3, 2, 4, 5, 7, 6];
 function pkers_view(array $s, array $pkers): string {
     $html = '<div class="page-heading"><h1>Active PKers</h1></div>';
     if (!$pkers) return $html . empty_message('No active PKers yet.');
-    $you = $s['combat']; $per = array_fill(3, 124, 0); $cards = ''; $count = 0;
+    $you = $s['combat']; $per = array_fill(3, 124, 0); $rows = ''; $count = 0;
     // Wilderness level 5: players within five combat levels can attack each other.
     $near = fn(int $combat) => $you === null || abs($combat - $you) <= PKER_WILDERNESS;
     foreach ($pkers as $p) {
         $per[$p['combat']]++;
         if (!$near($p['combat'])) continue;
         $count++;
-        $cards .= '<div class="pk-card"><header>' . player_link($p['name'], $s['clans']) . '<span>' . $p['combat'] . '</span></header><div class="level-grid">';
-        foreach (PKER_SLOTS as $type) $cards .= '<div class="level-slot" title="' . SKILLS[$type] . '">' . icon(SKILLS[$type]) . '<b>' . $p['levels'][$type] . '</b></div>';
-        $cards .= '</div></div>';
+        $rows .= '<tr><th scope="row">' . player_link($p['name'], $s['clans']) . '</th><td>' . $p['combat'] . '</td>';
+        foreach (PKER_SLOTS as $type) $rows .= '<td>' . $p['levels'][$type] . '</td>';
+        $rows .= '<td>+' . xp($p['gain']) . '</td></tr>';
     }
     $top = ceil(max($per) / 20) * 20; $plot = '';
     for ($v = 0; $v <= $top; $v += $top / 4) $plot .= '<i data-v="' . $v . '" style="bottom:' . $v / $top * 100 . '%"></i>';
     foreach ($per as $c => $n) $plot .= '<a href="/pkers?combat=' . $c . '" title="Combat ' . $c . '"' . ($c === $you ? ' class="you"' : ($near($c) ? ' class="near"' : '')) . ' style="--h:' . round($n / $top * 100, 1) . '%">' . (in_array($c, [3, 20, 40, 60, 80, 100, 126], true) ? "<span>$c</span>" : '') . '</a>';
-    // A plain GET form: Submit reloads the page, as the 2004 site would.
-    return $html . '<section class="panel"><form class="pk-form" action="/pkers"><label for="combat">Combat Level</label><input id="combat" name="combat" type="number" min="3" max="126" value="' . $you . '" required><button>Submit</button></form><strong class="pk-count">' . fmt($count) . ' active PKer' . ($count === 1 ? '' : 's') . '</strong><div class="bar-plot">' . $plot . '</div></section><section class="panel">' . ($cards === '' ? empty_message('No active PKers in this range.') : '<div class="pk-cards">' . $cards . '</div>') . '</section><p class="guide-credit">PKers are determined based on having relatively high str/ranged/magic levels. "Active" means you got xp in the last 7 days.</p>';
+    $label = $you === null ? 'All levels' : 'Combat ' . max(3, $you - PKER_WILDERNESS) . '–' . min(126, $you + PKER_WILDERNESS);
+    $headers = '<th scope="col">Player</th><th scope="col" title="Combat level">Cmb</th>';
+    foreach (PKER_SLOTS as $type) $headers .= '<th scope="col" title="' . SKILLS[$type] . '">' . icon(SKILLS[$type]) . '<span class="sr-only">' . SKILLS[$type] . '</span></th>';
+    $headers .= '<th scope="col" aria-sort="descending" title="Total XP gained in the last 7 days">7d XP ↓</th>';
+    $list = $rows ? '<table class="wilderness"><thead><tr>' . $headers . '</tr></thead><tbody>' . $rows . '</tbody></table>' : empty_message('No active PKers in this range.');
+    return $html . '<section class="panel"><form class="pk-form" action="/pkers"><label for="combat">Combat level</label><input id="combat" name="combat" type="number" min="3" max="126" value="' . $you . '" required><button>Find</button>' . ($you !== null ? '<a href="/pkers">All levels</a>' : '') . '</form><div class="bar-plot">' . $plot . '</div></section><div class="pk-caption"><b>' . $label . '</b><strong class="pk-count">' . fmt($count) . ' active PKers</strong></div>' . $list . '<p class="guide-credit">Players who gained XP in the last 7 days, ranked by total XP gained. PKers are estimated from Strength or Ranged relative to Defence, not kills.</p>';
 }
 function settings_view(array $s, array $profiles): string {
     $body = '<div class="page-heading"><h1>Settings</h1></div><section class="panel"><h2>Character clans</h2>';
@@ -330,20 +339,33 @@ function settings_view(array $s, array $profiles): string {
     }
     return $body . '<form class="settings-form" action="/settings" method="post"><input type="hidden" name="csrf" value="' . e($s['csrf']) . '">' . table(['Player', 'Clan'], $rows, 'Your linked characters') . '<div class="settings-actions"><a href="/login">Refresh linked characters</a><button type="submit">Save settings</button></div></form></section>' . $logout;
 }
+function clan_training(array $totals, string $metric): string {
+    if (!$totals) return empty_message('No training this week.');
+    arsort($totals);
+    $max = max($totals);
+    $html = '<div class="ink">';
+    foreach ($totals as $key => $value) {
+        $width = $max > 0 ? max(0, round(100 * $value / $max, 2)) : 0;
+        $html .= '<div><a href="/clans/' . $key . '">' . e(CLANS[$key]['name']) . '</a><span><i style="width:' . $width . '%"></i></span><b>' . ($value > 0 ? '+' : '') . fmt($value, $metric === 'ehp' ? 1 : 0) . '</b></div>';
+    }
+    return $html . '</div>';
+}
 function clan_hiscores_view(array $s, array $d): string {
-    $metric = CLAN_METRICS[$s['metric']]; $xp = $s['metric'] === 'xp'; $lines = []; $rows = [];
+    $xp = $s['metric'] === 'xp'; $totals = []; $rows = [];
     foreach ($d as $key => ['members' => $members, 'levels' => $levels]) {
         $total = $xp ? array_sum(array_map(fn($m) => end($m['series'])['xp'], $members)) : (in_array(null, array_column($members, 'level'), true) || !$members ? null : array_sum(array_column($members, 'level')));
         $gain = array_sum(array_map(fn($m) => end($m['series'])[$xp ? 'xp' : 'levels'] - $m['series'][0][$xp ? 'xp' : 'levels'], $members));
-        $lines[] = ['label' => CLANS[$key]['name'], 'color' => CLANS[$key]['color'], 'points' => array_map(fn($p) => ['at' => $p['at'], 'value' => $p['value'] * ($s['scale'] === 'total' ? count($members) : 1)], clan_average($members, $s['metric'], true))];
+        $training = $xp ? $gain : array_sum(array_map(fn($m) => end($m['series'])['ehp'] - $m['series'][0]['ehp'], $members));
+        if ($members) $totals[$key] = $training / ($s['scale'] === 'average' ? count($members) : 1);
         $rows[] = ['key' => $key, 'members' => count($members), 'level' => clan_total_level($levels, 'total'), 'average' => $total === null || !$members ? null : $total / count($members), 'total' => $total, 'gain' => $gain / ($s['scale'] === 'average' && $members ? count($members) : 1)];
     }
     $average = $s['scale'] === 'average'; $sorted = $xp ? ($average ? 'Average XP' : 'Total XP') : ($average ? 'Average total' : 'Clan level'); $sort = $average ? 'average' : ($xp ? 'total' : 'level');
     usort($rows, fn($a, $b) => ($a[$sort] === null) <=> ($b[$sort] === null) ?: $b[$sort] <=> $a[$sort]);
     $cells = array_map(fn($r, $i) => array_merge([$i + 1, clan_link($r['key']), fmt($r['members'])], $average ? [$r['average'] === null ? '–' : fmt($r['average'], $xp ? 0 : 1)] : ($xp ? [fmt($r['total'])] : [fmt($r['level']), $r['total'] === null ? '–' : fmt($r['total'])]), ['<span class="gain">' . ($r['gain'] < 0 ? '−' : '+') . fmt(abs($r['gain']), $average && !$xp ? 1 : 0) . '</span>']), $rows, array_keys($rows));
-    $legend = '<ul class="legend">' . implode('', array_map(fn($key) => '<li style="--chart:' . e(CLANS[$key]['color']) . '">' . e(CLANS[$key]['name']) . '</li>', array_keys(CLANS))) . '</ul>';
-    $controls = segments($s, 'scale', CLAN_SCALES, 'Average or total') . segments($s, 'metric', CLAN_METRICS, 'Metric') . segments($s, 'period', array_combine(array_keys(PERIODS), array_keys(PERIODS)), 'Time period');
-    return '<div class="page-heading"><h1>Clans</h1></div><section class="panel graph-panel"><div class="panel-heading"><h2>' . CLAN_SCALES[$s['scale']] . ' ' . $metric . ' gained' . ($s['scale'] === 'average' ? ' per member' : '') . '</h2><div class="clan-controls">' . $controls . '</div></div>' . $legend . chart($lines, CLAN_SCALES[$s['scale']] . ' ' . $metric . ' gained', $metric, $s, false, ['signed' => true]) . '</section><section class="panel">' . table(array_merge(['Rank', 'Clan', 'Members'], $xp ? [$sorted] : ($average ? ['Average total'] : ['Clan level', 'Clan total level']), [$xp ? 'XP gained' : 'Levels gained']), $cells, 'Clan hiscores', $sorted) . '</section>';
+    unset($s['period']);
+    $controls = segments($s, 'scale', CLAN_SCALES, 'Average or total') . segments($s, 'metric', CLAN_METRICS, 'Metric');
+    $board = table(array_merge(['Rank', 'Clan', 'Members'], $xp ? [$sorted] : ($average ? ['Average total'] : ['Clan level', 'Clan total level']), [$xp ? 'XP gained' : 'Levels gained']), $cells, 'Clan hiscores', $sorted);
+    return '<h1>Clans</h1><section class="panel">' . $board . '</section><section class="panel"><h2>Training this week</h2><div class="clan-controls">' . $controls . '</div>' . clan_training($totals, $s['metric']) . '</section>';
 }
 // The 2004 stats tab, read left to right.
 const STATS_TAB = [1, 4, 15, 3, 17, 14, 2, 16, 11, 5, 18, 8, 6, 13, 12, 7, 10, 9, 21];
@@ -387,6 +409,16 @@ function lamps_view(array $s, array $lamps): string {
     return '<section class="panel graph-panel"><div class="panel-heading"><h2>Genie lamps</h2>' . segments($s, 'lamps', LAMP_VIEWS, 'Lamp view') . '</div><p class="muted">' . ($s['lamps'] === 'xp' ? 'XP from lamps' : 'Lamps rubbed') . ' in the last 24 hours.</p>' . ($values ? '<div class="bar-plot lamp-plot">' . $plot . '</div>' : empty_message('No lamps in the last 24 hours.')) . '</section>';
 }
 const DAY_COLORS = ['weekday' => '#d9886f', 'saturday' => '#e0cf9c', 'sunday' => '#8fb4d9', 'holiday' => '#7fbf7f'];
+function hour_chart(array $s, array $lines, bool $compact = false): string {
+    $axis = ['format' => 'hour', 'ticks' => [[0, '00:00'], [6, '06:00'], [12, '12:00'], [18, '18:00'], [24, '24:00']]];
+    return chart($lines, 'Average players online by UTC hour', 'players', $s, false, ['start' => 0, 'end' => 24, 'axis' => $axis, 'showTime' => !$compact, 'zero' => $compact, 'fill' => $compact, 'height' => $compact ? 133 : 212]);
+}
+function world_hours(array $s, array $hours): string {
+    if (!$hours) return '';
+    $points = [];
+    foreach ($hours['all'] as $hour => $row) $points[] = ['at' => $hour, 'value' => $row['value']];
+    return '<section class="panel graph-panel hours"><div class="panel-heading"><h2><a href="/stats#hours"><img src="/assets/site/hours.png" alt="When the world plays"></a></h2><small>Players by hour · UTC</small></div>' . hour_chart($s, [['points' => $points]], true) . '</section>';
+}
 function stats_view(array $s, array $d): string {
     $html = '<div class="page-heading"><h1>World stats</h1></div><div class="stats"><div><span>XP gained today</span><strong class="gain">+' . fmt($d['today']) . '</strong></div><div><span>Last 7 days</span><strong class="gain">+' . fmt($d['week'] / 1e6) . 'M</strong></div><div><span>Total XP</span><strong>' . fmt(array_sum($d['totals']) / 1e6) . 'M</strong></div></div>';
     $html .= '<section class="panel graph-panel"><h2>XP gained per day</h2>' . chart([['points' => $d['daily']]], 'World XP gained per UTC day', 'XP', $s, true, ['measure' => 'sum']) . '</section>';
@@ -431,20 +463,19 @@ function stats_view(array $s, array $d): string {
             $legend .= '<' . $tag . ' class="' . ($off || !$points ? 'off' : 'on') . '" style="--chart:' . DAY_COLORS[$key] . '"' . ($key === 'holiday' ? ' title="' . e($holidays) . '"' : '') . '><span>' . $label . ($points ? '' : ' (no days yet)') . '</span></' . ($points ? 'a' : 'span') . '>';
         }
     }
-    $now = ($s['now'] % DAY_MS) / 3600000;
-    $html .= '<section class="panel graph-panel day-lines"><div class="panel-heading"><h2>When the world plays</h2>' . segments($s, 'day', ONLINE_VIEWS, 'Online view') . '</div><p class="muted">Average players online by hour (UTC).</p>' . ($legend ? '<div class="legend">' . $legend . '</div>' : '') . ($lines ? chart($lines, 'Average players online by UTC hour', 'players', $s, false, ['start' => 0, 'end' => 24, 'zero' => false, 'marker' => [$now, 'Now ' . gmdate('H:i', (int) ($s['now'] / 1000))], 'axis' => ['format' => 'hour', 'ticks' => [[0, '00:00'], [6, '06:00'], [12, '12:00'], [18, '18:00'], [24, '24:00']]]]) : empty_message($hasSamples ? 'Choose a day type to display.' : 'No samples yet.')) . '</section>';
+    $html .= '<section id="hours" class="panel graph-panel day-lines"><div class="panel-heading"><h2>When the world plays</h2>' . segments($s, 'day', ONLINE_VIEWS, 'Online view') . '</div><p class="muted">Average players online by hour (UTC).</p>' . ($legend ? '<div class="legend">' . $legend . '</div>' : '') . ($lines ? hour_chart($s, $lines) : empty_message($hasSamples ? 'Choose a day type to display.' : 'No samples yet.')) . '</section>';
     return $html . visitors_view($s, $d['visitors']);
 }
 function clan_view(array $s, array $d): string {
     $clan = CLANS[$s['clan']]; $metric = CLAN_METRICS[$s['metric']]; $members = $d['members'];
     $about = array_filter([$clan['established'] === null ? null : 'Established ' . e($clan['established']), $clan['discord'] === null ? null : '<a href="' . e($clan['discord']) . '">Discord</a>', $clan['topic'] === null ? null : '<a href="https://lostcity.rs/t/' . $clan['topic'] . '">Forum thread</a>']);
-    $html = '<div class="page-heading"><div><div class="eyebrow">Clan</div><h1>' . e($clan['name']) . clan_icon($s['clan']) . '</h1>' . ($about ? '<span class="muted">' . implode(' · ', $about) . '</span>' : '') . '</div></div>';
+    $html = '<div class="page-heading"><div><h1>' . e($clan['name']) . clan_icon($s['clan']) . '</h1>' . ($about ? '<span class="muted">' . implode(' · ', $about) . '</span>' : '') . '</div></div>';
     $average = clan_average($members, $s['metric'], false); $gained = clan_average($members, $s['metric'], true);
     $value = fn($v) => $s['metric'] === 'ehp' ? ehp($v) : fmt($v);
     $html .= '<div class="stats"><div><span>Tracked members</span><strong>' . fmt(count($members)) . '</strong></div><div><span>Average ' . $metric . '</span><strong>' . ($average ? $value(end($average)['value']) : '–') . '</strong></div><div><span>Average gained</span><strong class="gain">' . ($gained ? '+' . $value(end($gained)['value']) : '–') . '</strong></div></div>';
     if ($videos = $d['videos']) {
         $first = array_shift($videos);
-        $html .= '<section class="panel videos"><div class="video-main"><iframe src="https://www.youtube-nocookie.com/embed/' . e($first['video_id']) . '" title="' . e($first['title']) . '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><p>' . e($first['title']) . ' <small>' . e($first['channel']) . ' · shared ' . gmdate('j M Y', (int) ($first['shared_at'] / 1000)) . '</small></p></div><div class="video-list">';
+        $html .= '<h2>Clan films</h2><section class="panel videos"><div class="video-main"><iframe loading="lazy" src="https://www.youtube-nocookie.com/embed/' . e($first['video_id']) . '" title="' . e($first['title']) . '" allow="encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe><p>' . e($first['title']) . ' <small>' . e($first['channel']) . ' · shared ' . gmdate('j M Y', (int) ($first['shared_at'] / 1000)) . '</small></p></div><div class="video-list">';
         foreach ($videos as $v) $html .= '<a href="https://www.youtube.com/watch?v=' . e($v['video_id']) . '" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/' . e($v['video_id']) . '/mqdefault.jpg" alt="" loading="lazy" width="320" height="180"><span>' . e($v['title']) . '</span><small>Shared ' . gmdate('j M Y', (int) ($v['shared_at'] / 1000)) . '</small></a>';
         $html .= '</div></section>';
     }
@@ -460,20 +491,40 @@ function account_nav(array $s): string {
 function page_body(array $s, $d): string {
     return match ($s['view']) {'home' => home_view($s, $d), 'player' => player_view($s, $d), 'hiscores' => hiscores_view($s, $d), 'records' => records_view($s, $d), 'players' => players_view($s, $d), 'guides' => guides_view($s, $d), 'clans' => $s['clan'] === null ? clan_hiscores_view($s, $d) : clan_view($s, $d), 'stats' => stats_view($s, $d), 'youtube' => youtube_view($s, $d), 'pkers' => pkers_view($s, $d)};
 }
-const WINTER_UNTIL = '2027-01-04';
+function site_header(array $s): string {
+    $ways = $sub = '';
+    foreach (['hiscores' => 'rank', 'clans' => 'clans', 'records' => 'hall', 'pkers' => 'wild'] as $view => $art) {
+        $label = NAV[$view];
+        $ways .= '<a href="/' . $view . '"><img width="170" height="66" src="/assets/site/go-' . $art . '.png" alt="' . $label . '"></a>';
+        $sub .= '<a class="narrow" href="/' . $view . '">' . $label . '</a>';
+    }
+    if ($s['view'] !== 'home') $sub = '<a href="/">Home</a>' . $sub;
+    $sub .= '<a href="/#gains">XP gains</a>';
+    foreach (['stats', 'players', 'guides', 'youtube'] as $view) {
+        $sub .= '<a href="/' . ($view === 'guides' ? 'guides/ehp' : $view) . '">' . NAV[$view] . '</a>';
+    }
+    $hero = '<header class="hero"><a href="/"><img src="/assets/site/map.gif" alt="Lost City Labs"></a><button id="door" aria-label="Enter the shed in Lumbridge Swamp" title="Enter the shed"></button></header>';
+    $utility = '<div class="utility"><a href="https://2004.lostcity.rs/title" target="_blank" rel="noopener">Lost City</a> &nbsp; | &nbsp; ' . account_nav($s) . '</div>';
+    $counter = '<a id="counter" hidden href="/stats#labs-visitors" title="Page loads, excluding known crawlers">Visits <b></b></a>';
+    $search = !empty($s['inline_search']) ? '' : search_form();
+    return $hero . '<div class="layout"><aside class="shelf"><nav class="ways" aria-label="Featured">' . $ways . '</nav><nav class="sub" aria-label="Site">' . $sub . '</nav>' . $counter . '</aside><div class="find">' . $search . $utility . '</div>';
+}
+function clan_register(array $s, string $body): string {
+    $links = '<nav class="back"><a href="/">Return to Lost City Labs</a>' . ($s['clan'] ? ' &nbsp; · &nbsp; <a href="/clans">All clans</a>' : '') . '</nav>';
+    $standards = '';
+    foreach (CLANS as $key => $clan) {
+        $standards .= '<a href="/clans/' . $key . '"><img alt="" src="/assets/site/' . $key . '.png" width="76" height="96">' . e($clan['name']) . '</a>';
+    }
+    return '<div class="register">' . $links . '<nav class="standards" aria-label="Clans">' . $standards . '</nav><div class="roll"><main>' . $body . '<img class="wax" src="/assets/site/seal.png" width="64" height="64" alt=""></main></div>' . $links . '</div>';
+}
 function document(array $s, string $body, string $notice = ''): string {
-    $winter = gmdate('Y-m-d') < WINTER_UNTIL;
-    $title = $s['view'] === 'player' ? display_name($s['name']) : (($s['clan'] ?? null) !== null ? e(CLANS[$s['clan']]['name']) : (['settings' => 'Settings', 'error' => 'Error'] + array_merge(...array_values(NAV)))[$s['view']]);
+    $title = $s['view'] === 'player' ? display_name($s['name']) : (($s['clan'] ?? null) !== null ? e(CLANS[$s['clan']]['name']) : (['settings' => 'Settings', 'error' => 'Error'] + NAV)[$s['view']]);
     $meta = '';
     if (isset($s['meta'])) {
         [$description, $image] = $s['meta']; $origin = auth_origin('LABS_SITE_ORIGIN');
-        $meta = '<meta name="description" content="' . e($description) . '"><meta property="og:site_name" content="Lost City Labs"><meta property="og:title" content="' . ($s['view'] === 'home' ? 'Lost City Labs' : $title . ' · Lost City Labs') . '"><meta property="og:description" content="' . e($description) . '"><meta property="og:url" content="' . e($origin . $s['share']) . '"><meta property="og:image" content="' . e($origin . $image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#dfa18b">';
+        $meta = '<meta name="description" content="' . e($description) . '"><meta property="og:site_name" content="Lost City Labs"><meta property="og:title" content="' . ($s['view'] === 'home' ? 'Lost City Labs' : $title . ' · Lost City Labs') . '"><meta property="og:description" content="' . e($description) . '"><meta property="og:url" content="' . e($origin . $s['share']) . '"><meta property="og:image" content="' . e($origin . $image) . '"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image"><meta name="theme-color" content="#90c040">';
     }
-    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . ' · Lost City Labs</title>' . $meta . '<link rel="icon" href="/assets/stats.png" sizes="25x24"><link rel="icon" href="/assets/touch-icon.png" sizes="200x200"><link rel="apple-touch-icon" href="/assets/touch-icon.png"><link rel="stylesheet" href="/style.css?v=60"><script src="/app.js?v=20" defer></script><script type="module" src="/chart.js?v=10"></script></head><body' . ($s['view'] !== 'error' && http_response_code() < 400 ? ' data-track-visits' : '') . '>' . $notice . (in_array($s['view'], ['records', 'player'], true) ? achievement_filter() : '') . '<div class="shell' . ($winter ? ' winter' : '') . '"><header class="masthead"><a class="brand" href="/"><img class="mark" src="/assets/' . ($winter ? 'winter/' : '') . 'stats.png" alt="" width="25" height="24"><span>Lost City <b>Lab' . ($winter ? '<span class="hat-s">s</span>' : 's') . '</b></span></a>' . account_nav($s) . '</header><div class="layout"><aside class="sidebar">';
-    foreach (NAV as $group => $links) {
-        $html .= ($group === '' ? '' : '<div class="sidebar-heading">' . $group . '</div>') . '<nav aria-label="' . ($group ?: 'Home') . '">';
-        foreach ($links as $view => $label) $html .= '<a href="' . (['home' => '/', 'records' => '/records', 'guides' => '/guides/ehp'][$view] ?? '/' . $view) . '"' . ($view === $s['view'] ? ' aria-current="page"' : '') . '>' . $label . '</a>';
-        $html .= '</nav>';
-    }
-    return $html . '<a class="external" href="https://2004.lostcity.rs/title" target="_blank" rel="noopener">Lost City ↗</a></aside><main>' . $body . '</main></div><footer><span><a href="https://github.com/LostCityRS/Labs">Source code</a> · Inspired by anders\' original Lost City Labs ❤️</span><a class="footer-discord" href="https://discord.gg/yk4eC8jB8s">Discord</a></footer></div></body></html>';
+    $html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . $title . ' · Lost City Labs</title>' . $meta . '<link rel="icon" href="/assets/stats.png" sizes="25x24"><link rel="icon" href="/assets/touch-icon.png" sizes="200x200"><link rel="apple-touch-icon" href="/assets/touch-icon.png"><link rel="stylesheet" href="/style.css?v=61"><script src="/app.js?v=22" defer></script><script type="module" src="/chart.js?v=12"></script></head><body class="' . e($s['view'] === 'stats' ? 'world' : $s['view']) . '"' . ($s['view'] !== 'error' && http_response_code() < 400 ? ' data-track-visits' : '') . '>' . $notice . (in_array($s['view'], ['records', 'player'], true) ? achievement_filter() : '');
+    if ($s['view'] === 'clans') return $html . clan_register($s, $body) . '</body></html>';
+    return $html . '<div class="shell">' . site_header($s) . '<main>' . $body . '</main></div><footer><span><a href="https://github.com/LostCityRS/Labs">Source code</a> · Inspired by anders\' original Lost City Labs ❤️</span><a class="footer-discord" href="https://discord.gg/yk4eC8jB8s">Discord</a></footer></div></body></html>';
 }

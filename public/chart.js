@@ -49,7 +49,7 @@ function playerChart({samples, start, now, days, mode}) {
     const steps = xpRates(samples, start, now);
     const points = steps.map(s => [s.from, s.rate]);
     if (steps.length) points.push([steps.at(-1).to, 0]);
-    return {name:'XP per hour', unit:'XP/hr', zero:true, zoom:true, start, now, end:now, steps, compact:true, fill:true, lines:[{points}]};
+    return {name:'XP per hour', unit:'XP/hr', measure:'average', zero:true, zoom:true, start, now, end:now, steps, compact:true, fill:true, lines:[{points}]};
   }
   const {points, baseline} = xpSeries({samples, start, now, days});
   const values = points.map(p => [p.at, p.running === null ? null : p.running/10]);
@@ -69,6 +69,17 @@ export function valueAt(points, t, daily) {
 }
 
 export function windowValue(points, from, to, daily, measure) {
+  if (measure === 'average') {
+    // The plot holds each rate until the next snapshot, including the final zero.
+    if (!points.length || to <= from || to <= points[0][0]) return null;
+    const left = Math.max(from, points[0][0]);
+    let area = 0;
+    for (let i = 0; i < points.length && points[i][0] < to; i++) {
+      const [at, rate] = points[i], end = i+1 < points.length ? Math.min(to, points[i+1][0]) : to;
+      if (end > left) area += rate * (end - Math.max(at, left));
+    }
+    return area / (to-left);
+  }
   if (measure === 'sum') {
     const inside = points.filter(([at,v]) => v !== null && at >= Math.floor(from/day)*day && at <= Math.floor(to/day)*day);
     return inside.length ? inside.reduce((total,[,v]) => total+v, 0) : null;
@@ -118,9 +129,20 @@ export function chartEvents(events, start, end, x) {
     });
 }
 
+export function distinctAccounts(history, from, to) {
+  const first = Math.floor(from/day)*day;
+  let total = 0;
+  for (let t = first; t <= to; t += day) {
+    if (!history[t]) return null;
+    // Only the first observation of an account in this selection counts.
+    for (const [previous, n] of history[t]) if (previous < first) total += n;
+  }
+  return total;
+}
+
 function render(wrap, input) {
   const data = input.samples ? playerChart(input) : input;
-  const {now, daily, lines, unit, measure = 'delta', marker: nowMarker} = data;
+  const {now, daily, lines, unit, measure = 'delta'} = data;
   let {start, end} = data;
   const axis = data.axis && AXES[data.axis.format];
   const scope = wrap.closest('section');
@@ -128,11 +150,15 @@ function render(wrap, input) {
   const number = (v, sign) => data.compact ? compact.format(v) : new Intl.NumberFormat('en-GB', {maximumFractionDigits:data.decimals ?? 0, signDisplay:sign ? 'exceptZero' : 'auto'}).format(v);
   const withUnit = n => unit === '%' ? `${n}%` : `${n} ${unit}`;
   const format = v => v === null ? 'No data' : withUnit(number(v, data.signed));
-  const formatWindow = v => v === null ? 'No data' : unit === 'XP' ? `${number(v, true)}xp` : withUnit(number(v, true));
+  const formatWindow = v => v === null ? 'No data' : measure === 'average' ? `Avg: ${withUnit(count.format(Math.round(v)))}` : unit === 'XP' ? `${number(v, true)}xp` : withUnit(number(v, true));
   const items = (values, html) => values.map((v,i) => lines.length > 1 ? `<span class="chart-item"><span class="chart-key" style="--chart:${lines[i].color}">${lines[i].label}</span> <b>${html(v)}</b></span>` : `<b>${html(v)}</b>`).join(' ');
   const keys = lines[0].points.filter(p => p[1] !== null);
   const heldAt = t => keys.findLast(p => p[0] <= t)?.[0] ?? keys[0][0];
-  let width = 0, clear = () => {};
+  let width = 0, clear = () => {}, updateTime;
+  if (axis === AXES.hour) {
+    setInterval(() => updateTime?.(), 60000);
+    document.addEventListener('visibilitychange', () => updateTime?.());
+  }
   const zoom = (from, to) => { start = from; end = to; width = 0; draw(); };
   const zoomed = () => start !== data.start || end !== data.end;
 
@@ -147,7 +173,7 @@ function render(wrap, input) {
     };
     const values = lines.flatMap(l => visible(l).map(p => p[1])).filter(v => v !== null);
     if (!values.length) { wrap.innerHTML = '<p class="empty">No data yet.</p>'; return; }
-    const height = data.height && width >= 400 ? data.height : width < 400 ? 176 : 212, top = nowMarker ? 26 : 11, left = 43, right = width-12, bottom = height-22;
+    const height = data.height && width >= 400 ? data.height : width < 400 ? 176 : 212, top = data.showTime ? 26 : 11, left = 43, right = width-12, bottom = height-22;
     const min = Math.min(...values, ...(data.zero ? [0] : [])), max = Math.max(...values, ...(data.zero ? [0] : []));
     const target = (max-min)/3 || 10;
     const power = 10**Math.floor(Math.log10(target));
@@ -163,6 +189,7 @@ function render(wrap, input) {
       const v = lo+i*step;
       svg += `<path class="${v===0?'hover-zero':'hover-grid'}" d="M${left},${y(v)}H${right}"/><text x="${left-6}" y="${y(v)+3}" text-anchor="end">${compact.format(v)}${unit === '%' ? '%' : ''}</text>`;
     }
+    if (data.grid) for (let i = 1; i < 8; i++) svg += `<path class="hover-grid" d="M${left+(right-left)*i/8},${top}V${bottom}"/>`;
     const events = chartEvents(data.events ?? [],start,end,x);
     for (const {left:a,right:b} of events) {
       svg += a === b ? `<path class="event-point" d="M${a},${top}V${bottom}"/>`
@@ -176,6 +203,9 @@ function render(wrap, input) {
       const every = Math.ceil(days.length/(width<440?4:7)), lastX = x(days.at(-1)+day/2);
       labels = days.map((t,i) => [x(t+day/2), t === Math.floor(now/day)*day ? 'Today' : date.format(t), i])
         .filter(([px,,i]) => i === days.length-1 || (lastX-px >= 49 && i%every === 0));
+    } else if (data.grid && !zoomed()) {
+      const divisions = width >= 485 ? 8 : 4;
+      labels = Array.from({length:divisions+1},(_,i)=>[left+(right-left)*i/divisions, date.format(start+(end-start)*i/divisions)]);
     } else if (zoomed()) {
       labels = [[left, stamp(start)], [x((start+end)/2), stamp((start+end)/2)], [right, stamp(end)]];
     } else {
@@ -184,21 +214,32 @@ function render(wrap, input) {
     }
     const anchor = px => px<left+24 ? 'start' : px>right-25 ? 'end' : 'middle';
     for (const [px,text] of labels) svg += `<text x="${px}" y="${height-4}" text-anchor="${anchor(px)}">${text}</text>`;
-    if (nowMarker) svg += `<g class="marker"><line x1="${x(nowMarker[0])}" x2="${x(nowMarker[0])}" y1="${top-6}" y2="${bottom}"/><text x="${x(nowMarker[0])}" y="${top-10}" text-anchor="${anchor(x(nowMarker[0]))}">${nowMarker[1]}</text></g>`;
     for (const line of lines) {
       let path = '';
       for (const [at,v] of visible(line)) if (v !== null) path += path ? `H${x(at)}V${y(v)}` : `M${x(at)},${y(v)}`;
       if (path && data.fill) svg += `<path class="hover-area" d="${path}H${right}V${y(0)}H${path.slice(1).split(',')[0]}Z"/>`;
       if (path) svg += `<path class="hover-line" d="${path}H${right}"${line.color ? ` style="--chart:${line.color}"` : ''}/>`;
     }
+    if (axis === AXES.hour) svg += '<g class="marker current-hour"></g>';
     if (data.steps) {
       const rate = rateP75(data.steps.filter(s => s.from >= start && s.to <= end));
       if (rate !== null) svg += `<g class="marker"><line x1="${left}" x2="${right}" y1="${y(rate)}" y2="${y(rate)}"/></g>`;
-      scope.querySelector('.rate-summary').innerHTML = rate === null ? 'No training in this window.' : `p75: <b class="gain">${withUnit(number(rate))}</b>`;
+      const avg = windowValue(lines[0].points, start, end, false, measure);
+      const summary = rate === null ? '' : `p75: <b class="gain">${withUnit(number(rate))}</b>`;
+      scope.querySelector('.rate-summary').innerHTML = zoomed() ? `<b>${formatWindow(avg)}</b>${summary ? ' · '+summary : ''}` : (summary || 'No steady training in this window.');
     }
     const dots = lines.map(l => `<circle class="hover-dot" r="3.6"${l.color ? ` style="--dot:${l.color}"` : ''}/>`).join('');
     wrap.innerHTML = svg + `<rect class="hover-range" y="${top}" height="${bottom-top}" visibility="hidden"/><g class="hover-marker" visibility="hidden"><line class="hover-guide" y1="${top}" y2="${bottom}"/>${dots}</g><rect class="hover-hit" x="${left}" y="${top}" width="${right-left}" height="${bottom-top}"/></svg>`;
     const plot = wrap.querySelector('svg');
+    if (axis === AXES.hour) {
+      const current = plot.querySelector('.current-hour');
+      updateTime = () => {
+        const time = Date.now(), px = x(time % day / 3600000);
+        const text = data.showTime ? `<text x="${px}" y="${top-10}" text-anchor="${anchor(px)}">Now ${clock.format(time)}</text>` : '';
+        current.innerHTML = `<line x1="${px}" x2="${px}" y1="${top}" y2="${bottom}"/>${text}`;
+      };
+      updateTime();
+    }
     const marker = plot.querySelector('.hover-marker'), guide = marker.querySelector('line'), circles = [...marker.querySelectorAll('circle')];
     const range = plot.querySelector('.hover-range'), hit = plot.querySelector('.hover-hit');
     for (const note of events) {
@@ -257,9 +298,13 @@ function render(wrap, input) {
       range.setAttribute('x',Math.min(a,b)); range.setAttribute('width',Math.abs(b-a));
       range.setAttribute('visibility','visible');
       // A suffixed value is a share of the labelled players, so it reads label first like a single point.
-      if (data.suffix) readout.innerHTML = `${length} · ${items(values, format)}${data.suffix}`;
+      if (data.distinct) {
+        const total = distinctAccounts(data.distinct, from, to);
+        readout.innerHTML = `${fromLabel}–${toLabel} UTC · <b>${total === null ? 'Incomplete coverage' : count.format(total)+' distinct accounts'}</b>`;
+      }
+      else if (data.suffix) readout.innerHTML = `${length} · ${items(values, format)}${data.suffix}`;
       else readout.innerHTML = `<span class="hover-window" title="${fromLabel}–${toLabel} UTC">${items(values, formatWindow)} <span class="chart-item">${length === '<1m' ? '&lt;1m' : length}</span></span>`;
-      if (announce) status.textContent = axis ? readout.textContent : `${fromLabel} to ${toLabel} UTC, ${readout.textContent}`;
+      if (announce) status.textContent = axis || data.distinct ? readout.textContent : `${fromLabel} to ${toLabel} UTC, ${readout.textContent}`;
     }
     function pointerX(event) {
       const bounds = plot.getBoundingClientRect();
@@ -286,7 +331,7 @@ function render(wrap, input) {
       const px = pointerX(event);
       const to = time(Math.max(from,px));
       if (drag || Math.abs(event.clientX-clientX)>=5) {
-        if (data.zoom && lines.some(l => valueAt(l.points, to, daily) !== null)) zoom(time(Math.min(from,px)), to);
+        if (data.zoom && from !== px && lines.some(l => valueAt(l.points, to, daily) !== null)) zoom(time(Math.min(from,px)), to);
         else { pinned = true; showRange(from,px,true); }
       }
       else if (zoomed()) zoom(data.start, data.end);
@@ -295,13 +340,22 @@ function render(wrap, input) {
     });
     hit.addEventListener('pointerleave', () => { if (!pinned && !gesture) clear(); });
     hit.addEventListener('lostpointercapture', event => { if (gesture?.id===event.pointerId) clear(); });
+    let anchorIndex = null;
     plot.addEventListener('keydown', event => {
+      if (event.key === 'Escape') { anchorIndex = null; if (zoomed()) zoom(data.start, data.end); return; }
       if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key) || !keys.length) return;
       event.preventDefault();
       const index = event.key==='Home' ? 0 : event.key==='End' ? keys.length-1 : active < 0
         ? (event.key==='ArrowLeft'?keys.length-1:0)
         : Math.max(0,Math.min(keys.length-1,active+(event.key==='ArrowLeft'?-1:1)));
-      show(Math.max(left,Math.min(right,x(keys[index][0]))),true);
+      if (event.shiftKey && data.distinct && active >= 0) {
+        anchorIndex ??= active;
+        active = index;
+        showRange(x(keys[anchorIndex][0]+day/2), x(keys[active][0]+day/2),true);
+      } else {
+        anchorIndex = null;
+        show(Math.max(left,Math.min(right,x(keys[index][0]+(daily ? day/2 : 0)))),true);
+      }
     });
     plot.addEventListener('blur', () => { if (!pinned) clear(); });
   }

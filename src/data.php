@@ -33,6 +33,7 @@ function page_state(string $uri, array $params, int $now): array {
     $view = match ($parts[0]) {'' , 'home' => 'home', 'hiscores', 'records', 'players', 'player', 'settings', 'clans', 'stats', 'youtube', 'pkers' => $parts[0], 'guides' => 'guides', default => throw new OutOfBoundsException('Page not found')};
     if (($view === 'guides' && $parts !== ['guides', 'ehp']) || ($view === 'player' && (count($parts) < 2 || count($parts) > 3)) || ($view === 'records' && count($parts) > 2) || ($view === 'clans' && (count($parts) > 2 || (isset($parts[1]) && !isset(CLANS[$parts[1]])))) || (in_array($view, ['home', 'hiscores', 'players', 'settings', 'stats', 'youtube', 'pkers']) && count($parts) !== 1)) throw new OutOfBoundsException('Page not found');
     $clan = $view === 'clans' ? $parts[1] ?? null : null;
+    if ($view === 'clans' && $clan === null) unset($params['period']);
     $period = parameter($params, 'period', $view === 'clans' ? '7d' : '24h');
     if (!isset(PERIODS[$period])) throw new InvalidArgumentException("Unknown period: $period");
     $rankPage = $view === 'records' && ($parts[1] ?? null) === 'rank';
@@ -85,6 +86,22 @@ function track_player(PDO $db, string $name, int $now): ?int {
 
 function player_xp_start(string $period, int $now): int {
     return $period === '24h' ? $now - DAY_MS : intdiv($now, DAY_MS) * DAY_MS - PERIODS[$period] + DAY_MS;
+}
+
+// Group repeat observations by their previous day. This keeps account IDs off the page
+// without building a matrix for every possible selection as history grows.
+function observation_history(PDO $db, array $days): array {
+    if (!$days) return [];
+    $history = array_fill_keys(array_column($days, 'at'), []);
+    $rows = $db->prepare('SELECT day, prev, COUNT(*) AS n FROM (
+        SELECT day, LAG(day) OVER (PARTITION BY player_id ORDER BY day) AS prev
+        FROM daily_observed WHERE day BETWEEN ? AND ?
+    ) observations GROUP BY day, prev');
+    $rows->execute([array_key_first($history), array_key_last($history)]);
+    foreach ($rows as $r) {
+        if (isset($history[$r['day']])) $history[$r['day']][] = [(int) $r['prev'], (int) $r['n']];
+    }
+    return $history;
 }
 
 function player_xp_history(PDO $db, int $player, int $type, string $period, int $now): array {

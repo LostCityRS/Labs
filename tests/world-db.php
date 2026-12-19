@@ -3,6 +3,10 @@ require __DIR__ . '/../src/lib.php';
 if ($db->query('SELECT DATABASE()')->fetchColumn() !== 'labs_records_test') throw new RuntimeException('World integration tests require labs_records_test');
 // Rolled back so other suites sharing this database never see these rows.
 $db->beginTransaction();
+$db->exec('INSERT INTO daily_observed VALUES (100,42), (200,42), (200,57), (400,42)');
+$history = observation_history($db, [['at' => 100], ['at' => 200], ['at' => 300], ['at' => 400]]);
+sort($history[200]);
+if ($history !== [100 => [[0,1]], 200 => [[0,1],[100,1]], 300 => [], 400 => [[200,1]]]) throw new RuntimeException('Distinct chart needs first and repeat observations, including empty days');
 // player => [type, at, xp10]; the window is [100, 200).
 $rows = [
     1 => [[3, 50, 1000], [3, 120, 1500], [3, 150, 2500], [3, 200, 9000], [0, 150, 99999]],

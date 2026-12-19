@@ -15,7 +15,7 @@ if ($path === '/search' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     try {$name = safe_name($value);}
     catch (InvalidArgumentException $e) {
         http_response_code(400);
-        echo document(['view' => 'home'], search_view($value, $e->getMessage()));
+        echo document(['view' => 'home', 'inline_search' => true], search_view($value, $e->getMessage()));
         exit;
     }
     if (fetch_rows($db, 'SELECT id FROM players WHERE name = ?', [$name]) || track_player($db, $name, $now) !== null) {
@@ -23,7 +23,7 @@ if ($path === '/search' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     http_response_code(404);
-    echo document(['view' => 'home'], search_view($name, str_replace('_', ' ', $name) . ' is not on the hiscores.'));
+    echo document(['view' => 'home', 'inline_search' => true], search_view($name, str_replace('_', ' ', $name) . ' is not on the hiscores.'));
     exit;
 }
 if (!in_array($_SERVER['REQUEST_METHOD'], ['GET', 'HEAD'])) {
@@ -51,8 +51,13 @@ if ($s['view'] === 'youtube') $query += array_intersect_key($_GET, ['page' => tr
 $d = get_data($db, $query, $now, playerChart: $s['view'] === 'player');
 // Kept out of get_data so the public JSON API cannot reveal results before someone votes.
 if ($s['view'] === 'home') {
+    $d['hours'] = online_by_hour($db);
     $d['poll'] = poll_results($db, $now, poll_voter());
     $s['csrf'] = csrf_token();
 }
-if ($d === null && ($s['view'] !== 'player' || !has_historical_record($s['name']))) http_response_code(404);
+if ($s['view'] === 'players') $d['distinct'] = observation_history($db, $d['observed']);
+if ($d === null) {
+    $s['inline_search'] = $s['view'] === 'player';
+    if ($s['view'] !== 'player' || !has_historical_record($s['name'])) http_response_code(404);
+}
 echo document($s + ['meta' => card_meta($s, $d)], page_body($s, $d));

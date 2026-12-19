@@ -21,6 +21,7 @@ foreach ($accounts as $name => [$gain, $levels]) {
 }
 $pkers = active_pkers($db);
 pker_expect(array_column($pkers, 'name') === ['pure', 'zerker', 'edge', '317'], 'Active PKers must be players with XP this week whose Defence is at most 78% of Strength or Ranged, most weekly XP first; got ' . json_encode(array_column($pkers, 'name')));
+pker_expect(array_column($pkers, 'gain') === [900, 500, 300, 100], 'Weekly XP in the table must match the overall gains used to sort');
 $pure = $pkers[0];
 ksort($pure['levels']);
 pker_expect($pure['levels'] === [1 => 60, 2 => 1, 3 => 80, 4 => 70, 5 => 75, 6 => 1, 7 => 60] && $pure['combat'] === 63, 'Omitted levels must count as 1 in the levels and the combat level; got ' . json_encode($pure));

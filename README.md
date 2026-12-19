@@ -33,6 +33,8 @@ For an installation predating the Sessions view, create the `main_skills` table 
 
 ## Labs visitors
 
+Before deploying the redesign to an existing installation, run `mysql labs < migrations/site.sql` once. The deploy job only updates files. The counter starts at the first accepted page load, including refreshes, and returns the total in `X-Labs-Views`. It stores no per-view history. Both additions can remain in place if the application is rolled back.
+
 For an existing installation, create the `visits` table using its definition in the schema before deploying visitor tracking. `/stats` counts distinct local-storage IDs, not people; only a UTC day and browser ID are retained. On `/hit`, HTTP 204 means accepted (possibly a repeat ID), and HTTP 200 with `X-Labs-Visit: crawler` means filtered without a write. Unknown automation can still count. Headline totals and returning visitors use the filtered baseline only; legacy data cannot be retroactively filtered. Returning visitors compares the last seven UTC days (including today) with the preceding seven, after 14 full days of filtered tracking.
 
 ## Community poll

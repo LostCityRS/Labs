@@ -2,9 +2,21 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const js = readFileSync(new URL('../public/chart.js', import.meta.url));
-const {chartEvents, xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
+const {distinctAccounts, chartEvents, xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
 const day = 86_400_000;
 const start = 10 * day;
+const history = {[start]: [[0,2]], [start+day]: [[0,1],[start,1]], [start+2*day]: []};
+assert.equal(distinctAccounts(history, start+10, start+3*day-1), 3);
+assert.equal(distinctAccounts(history, start+day, start+day+1), 2);
+assert.equal(distinctAccounts(history, start, start+3*day), null, 'Missing days cannot be counted as zero');
+const average = (from, to) => windowValue([[0,120],[10,60],[40,0]], from, to, false, 'average');
+assert.equal(average(0,40), 75, 'Weight rates by time, not by the number of snapshots');
+assert.equal(average(5,15), 90);
+assert.equal(average(10,50), 45);
+assert.equal(average(20,30), 60);
+assert.equal(average(41,52), 0);
+assert.equal(average(16,16), null);
+assert.equal(average(-5,0), null);
 const events = [{at:start,until:start+day,text:'Range'}, {at:start+day,text:'Update'}];
 const clipped = chartEvents(events,start+day/2,start+2*day,t=>(t-start)/day);
 assert.deepEqual(clipped, [

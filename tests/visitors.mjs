@@ -2,14 +2,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 const source = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8');
-function browser({visible = true, tracked = true, storageError = false, status = 204, visitHeader = null} = {}) {
-  const listeners = {}, requests = [], errors = [], storage = new Map();
+function browser({storage = new Map(), visible = true, tracked = true, storageError = false, status = 204, visitHeader = null} = {}) {
+  const listeners = {}, requests = [], errors = [], digits = {}, counter = {hidden: true, querySelector: () => digits};
   const on = (name, fn) => (listeners[name] ??= []).push(fn);
   const events = Object.fromEntries(['pageshow', 'visibilitychange'].map(name => [name, async () => {for (const fn of listeners[name]) await fn();}]));
   let generated = 0;
-  const document = {visibilityState: visible ? 'visible' : 'hidden', body: {hasAttribute: name => tracked && name === 'data-track-visits'}, addEventListener: on, querySelectorAll: () => []};
-  runInNewContext(source, {window: {addEventListener: on}, document, location: {hash: ''}, setTimeout: fn => fn(), URLSearchParams, crypto: {randomUUID: () => {generated++; return '00000000-0000-4000-8000-000000000001';}}, localStorage: {getItem: key => {if (storageError) throw new Error('Storage disabled'); return storage.get(key) ?? null;}, setItem: (key, value) => storage.set(key, value)}, fetch: async (path, options) => {requests.push({path, options}); return {status, headers: new Map([['X-Labs-Visit', visitHeader]])};}, console: {error: (...args) => errors.push(args)}});
-  return {events, requests, errors, storage, document, generated: () => generated};
+  const document = {getElementById: id => id === 'counter' ? counter : null, visibilityState: visible ? 'visible' : 'hidden', body: {hasAttribute: name => tracked && name === 'data-track-visits'}, addEventListener: on, querySelectorAll: () => []};
+  runInNewContext(source, {navigator: {webdriver: false}, window: {addEventListener: on}, document, location: {hash: ''}, setTimeout: fn => fn(), URLSearchParams, crypto: {randomUUID: () => {generated++; return '00000000-0000-4000-8000-000000000001';}}, localStorage: {getItem: key => {if (storageError) throw new Error('Storage disabled'); return storage.get(key) ?? null;}, setItem: (key, value) => storage.set(key, value)}, fetch: async (path, options) => {requests.push({path, options}); return {status, headers: new Map([['X-Labs-Visit', visitHeader], ['X-Labs-Views', '123']])};}, console: {error: (...args) => errors.push(args)}});
+  return {events, requests, errors, storage, document, digits, counter, generated: () => generated};
 }
 const b = browser();
 await b.events.pageshow();
@@ -20,7 +20,12 @@ assert.equal(b.requests[0].options.credentials, 'omit', 'Analytics must not send
 assert.equal(b.requests[0].options.body.get('visitor'), b.storage.get('labs_visitor'));
 await b.events.visibilitychange();
 assert.equal(b.generated(), 1, 'Refreshes must reuse the same browser ID');
-assert.equal(b.requests[1].options.body.toString(), b.requests[0].options.body.toString());
+assert.equal(b.requests.length, 1, 'Tab switches must not increment the counter');
+assert.equal(b.counter.hidden, false);
+assert.equal(b.digits.textContent, '000123');
+const reload = browser({storage: b.storage});
+await reload.events.pageshow();
+assert.equal(reload.requests[0].options.body.toString(), b.requests[0].options.body.toString(), 'Reload counts a new view with the same visitor ID');
 const hidden = browser({visible: false});
 await hidden.events.pageshow();
 assert.equal(hidden.requests.length, 0, 'Background tabs must not count');

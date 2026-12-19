@@ -8,7 +8,8 @@ CREATE TABLE world_xp (day BIGINT NOT NULL, type TINYINT NOT NULL, gain DOUBLE N
 CREATE TABLE current (player_id INT NOT NULL, type TINYINT NOT NULL, at BIGINT NOT NULL, level SMALLINT NOT NULL, value BIGINT NOT NULL, `rank` INT NOT NULL, PRIMARY KEY (player_id, type), KEY (type, level, value));
 CREATE TABLE levels (player_id INT NOT NULL, type TINYINT NOT NULL, level SMALLINT NOT NULL, prev_level SMALLINT NOT NULL, at BIGINT NOT NULL, PRIMARY KEY (player_id, type, at), KEY (level, at));
 CREATE TABLE gains (period VARCHAR(3) NOT NULL, type TINYINT NOT NULL, player_id INT NOT NULL, gain BIGINT NOT NULL, PRIMARY KEY (period, type, player_id), KEY (period, type, gain), KEY (player_id));
-CREATE TABLE records (period VARCHAR(3) NOT NULL, type TINYINT NOT NULL, player_id INT NOT NULL, gain BIGINT NOT NULL, start_at BIGINT NOT NULL, end_at BIGINT NOT NULL, PRIMARY KEY (period, type, player_id), KEY (period, type, gain));
+CREATE TABLE records (period VARCHAR(3) NOT NULL, type TINYINT NOT NULL, player_id INT NOT NULL, gain BIGINT NOT NULL, start_at BIGINT NOT NULL, end_at BIGINT NOT NULL, PRIMARY KEY (period, type, player_id), KEY (period, type, gain), KEY (player_id));
+CREATE TABLE page_hits (id TINYINT PRIMARY KEY, total BIGINT UNSIGNED NOT NULL);
 CREATE TABLE daily_observed (day BIGINT NOT NULL, player_id INT NOT NULL, PRIMARY KEY (day, player_id));
 CREATE TABLE visits (day BIGINT NOT NULL, visitor BINARY(16) NOT NULL, PRIMARY KEY (day, visitor));
 CREATE TABLE online (at BIGINT PRIMARY KEY, players INT NOT NULL);

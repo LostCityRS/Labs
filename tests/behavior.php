@@ -91,12 +91,12 @@ foreach (['2', '127', '90.5', ''] as $bad) {
     try {page_state('/pkers', ['combat' => $bad], $now); expect(false, "Combat level '$bad' must be rejected");}
     catch (InvalidArgumentException $e) {expect($e->getMessage() === 'Combat level must be between 3 and 126', "Unexpected combat level error: {$e->getMessage()}");}
 }
-$pkers = array_map(fn($p) => $p + ['levels' => [1 => 60, 2 => 1, 3 => 80, 4 => 70, 5 => 75, 6 => 43, 7 => 60]], [['name' => 'near_low', 'combat' => 85], ['name' => 'too_high', 'combat' => 96], ['name' => 'exact', 'combat' => 90]]);
+$pkers = array_map(fn($p) => $p + ['gain' => 123450, 'levels' => [1 => 60, 2 => 1, 3 => 80, 4 => 70, 5 => 75, 6 => 43, 7 => 60]], [['name' => 'near_low', 'combat' => 85], ['name' => 'too_high', 'combat' => 96], ['name' => 'exact', 'combat' => 90]]);
 $html = pkers_view($s + ['clans' => []], $pkers);
 expect(str_contains($html, '<strong class="pk-count">2 active PKers</strong>') && strpos($html, '/player/near_low') < strpos($html, '/player/exact') && !str_contains($html, 'too_high'), 'Active PKers must list, in the given order, only players within five combat levels');
-expect(str_contains($html, '<span>85</span>') && str_contains($html, '<span>90</span>') && str_contains($html, '<div class="level-slot" title="Defence">' . icon('Defence') . '<b>1</b></div>') && str_contains($html, '<div class="level-slot" title="Ranged">' . icon('Ranged') . '<b>75</b></div>') && !str_contains($html, '&lt;15'), 'PKer cards must show one combat level and every combat stat');
+expect(str_contains($html, 'aria-sort="descending"') && str_contains($html, '7d XP ↓') && str_contains($html, '<td>85</td><td>60</td><td>80</td><td>1</td><td>70</td><td>75</td><td>60</td><td>43</td><td>+12,345</td>'), 'Show combat level, seven stats and the weekly XP that determines the order');
 expect(str_contains($html, '<a href="/pkers?combat=90" title="Combat 90" class="you" style="--h:5%">') && str_contains($html, '<a href="/pkers?combat=85" title="Combat 85" class="near" style="--h:5%">') && str_contains($html, '<a href="/pkers?combat=84" title="Combat 84" style="--h:0%">') && str_contains($html, '<a href="/pkers?combat=96" title="Combat 96" style="--h:5%">') && str_contains($html, '<i data-v="20" style="bottom:100%">'), 'The combat histogram must count each PKer at their combat level and mark the chosen bracket');
-expect(str_contains($html, '"Active" means you got xp in the last 7 days.'), 'Active PKers must explain how PKers and activity are determined');
+expect(str_contains($html, 'gained XP in the last 7 days'), 'Active PKers must explain how PKers and activity are determined');
 expect(str_contains($html, '<form class="pk-form" action="/pkers">') && str_contains($html, 'name="combat" type="number" min="3" max="126" value="90"'), 'Choosing a combat level must be a plain page load');
 expect(str_contains(pkers_view(['combat' => null, 'clans' => []], $pkers), '>3 active PKers<') && str_contains(pkers_view(['combat' => 30, 'clans' => []], $pkers), 'No active PKers in this range.') && str_contains(pkers_view(['combat' => null, 'clans' => []], []), 'No active PKers yet.'), 'Active PKers must list everyone without a combat level and say when nobody matches');
 $s = page_state('/youtube', ['page' => '2'], $now);
@@ -143,9 +143,11 @@ $html = achievements_view(['tm' => ['crandor']]);
 expect(substr_count($html, 'class="clan-icon"') === 2 && str_contains($html, 'title="Crandor"'), 'Both Tm achievement links must use the current clan map');
 $html = players_view(page_state('/players', [], $now), ['observed' => [], 'online' => []]);
 expect(str_contains($html, 'per completed UTC day') && !str_contains($html, 'XP today'), 'Observed-player caption must describe completed UTC days');
+expect(page_state('/clans', ['period' => '24h'], $now)['period'] === '7d' && page_state('/clans/lit', ['period' => '30d'], $now)['period'] === '30d', 'Only the clan index is fixed at one week');
 $emptyClans = array_fill_keys(array_keys(CLANS), ['members' => [], 'levels' => []]);
 foreach (['ehp' => 'Levels gained', 'xp' => 'XP gained'] as $metric => $heading) {
     $html = clan_hiscores_view(page_state('/clans', ['metric' => $metric], $now), $emptyClans);
+    expect(!str_contains($html, 'period=') && !str_contains($html, 'data-chart'), 'Clan index only shows this week’s training bars');
     expect(str_contains($html, '>' . $heading . '</th>'), "Clan gains must declare their actual unit: $metric");
 }
 $world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]], 'lamps' => [6 => ['xp' => 9600.0, 'count' => 17], 21 => ['xp' => 24850.0, 'count' => 48], 12 => ['xp' => 20.0, 'count' => 1]], 'sessions' => [5 => 6, 6 => 3, 3 => 1], 'previous_sessions' => [3 => 5, 5 => 4, 6 => 1]];

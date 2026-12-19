@@ -10,6 +10,9 @@
       {"label": "Green", "icon": "green_halloween_mask.png"}]},
     {"slug": "10m-or-santa", "question": "Would you rather have 10M, or an untradable Santa hat?", "options": [
       {"label": "10M coins", "icon": "coins_10000.png", "qty": 10000000},
-      {"label": "Untradable Santa hat", "icon": "santa_hat.png"}]}
+      {"label": "Untradable Santa hat", "icon": "santa_hat.png"}]},
+    {"slug": "old-or-new-site", "question": "Which version of Lost City Labs do you prefer?", "options": [
+      {"label": "Old site", "icon": "cat.png"},
+      {"label": "New site", "icon": "kitten.png"}]}
   ]
 }

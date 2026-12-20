@@ -15,6 +15,16 @@ require_once __DIR__ . '/similar.php';
 require_once __DIR__ . '/visitors.php';
 require_once __DIR__ . '/pkers.php';
 
+function world_prefix(): string {
+    return preg_match('~^/2004(?:/|\?|$)~', $_SERVER['REQUEST_URI'] ?? '') ? '/2004' : '';
+}
+
+function game_year(): int {
+    if (!isset($_SERVER['REQUEST_URI'])) return in_array('--2005', $_SERVER['argv'], true) ? 2005 : 2004;
+    // The legacy and explicit 2004 callbacks share ingest.php. 2005 goes through the durable inbox.
+    return world_prefix() || basename($_SERVER['SCRIPT_FILENAME']) === 'ingest.php' ? 2004 : 2005;
+}
+
 function parameter(array $params, string $key, string $default = ''): string {
     $value = $params[$key] ?? $default;
     return is_string($value) ? $value : throw new InvalidArgumentException("Invalid parameter: $key");
@@ -70,7 +80,7 @@ function fetch_rows(PDO $db, string $sql, array $args = []): array {
 function track_player(PDO $db, string $name, int $now): ?int {
     $get = function (array $headers, bool $retry = true) use ($name, &$get) {
         // Cloudflare caches this route regardless of x-api-key, so each request needs its own URL: a cached keyed reply never enrolls the player.
-        $url = "https://2004.lostcity.rs/api/hiscores/player/$name?t=" . bin2hex(random_bytes(8));
+        $url = 'https://' . game_year() . ".lostcity.rs/api/hiscores/player/$name?t=" . bin2hex(random_bytes(8));
         $body = file_get_contents($url, false, stream_context_create(['http' => ['header' => $headers, 'timeout' => 15]]));
         if ($body === false && $retry && str_contains($http_response_header[0] ?? '', ' 429 ')) {sleep(2); return $get($headers, false);}
         if (preg_grep('/^cf-cache-status: *HIT/i', $http_response_header ?? [])) throw new RuntimeException("Fetching $url was served from Cloudflare's cache");

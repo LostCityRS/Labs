@@ -7,7 +7,7 @@ const CARD_W = 1200, CARD_H = 630;
 function card_meta(array $s, $d): array {
     if ($s['view'] === 'player' && $d !== null) {
         $o = array_column($d['stats'], null, 'type')[0] ?? null;
-        return [implode(' · ', array_filter([$o ? 'Total level ' . fmt($o['level']) : null, $o ? xp($o['value']) . ' XP' : null, ehp($d['ehp'][0]) . ' EHP', $o ? 'Rank ' . fmt($o['rank']) : null])), '/og/player/' . $s['name']];
+        return [implode(' · ', array_filter([$o ? 'Total level ' . fmt($o['level']) : null, $o ? xp($o['value']) . ' XP' : null, ehp($d['ehp'][0]) . ' EHP', !empty($o['rank']) ? 'Rank ' . fmt($o['rank']) : null])), '/og/player/' . $s['name']];
     }
     if ($s['view'] === 'clans' && $s['clan'] !== null) return [fmt(count($d['members'])) . ' members · Total level ' . fmt(clan_total_level($d['levels'], 'total')) . ' · ' . ehp(array_sum(array_map(fn($m) => end($m['series'])['ehp'], $d['members']))) . ' EHP', '/og/clans/' . $s['clan']];
     if ($s['view'] === 'stats') return ['+' . fmt($d['today']) . ' XP today · +' . fmt($d['week']) . ' XP this week · ' . fmt($d['players']) . ' tracked players', '/og/stats'];
@@ -116,7 +116,7 @@ function player_card(string $name, array $d, array $clans): GdImage {
     foreach ($clans as $key) {$icon = clan_icon_image($key, 70); imagecopy($im, $icon, $x, 100, 0, 0, imagesx($icon), imagesy($icon)); $x += imagesx($icon) + 14;}
     if ($top) card_text($im, 26, 192, 195, 'muted', 'Most EHP in ' . implode(', ', array_map(fn($t) => SKILLS[$t], $top)), false);
     card_rule($im, 255);
-    card_stats($im, 285, [['Total level', $o ? fmt($o['level']) : '–'], ['Total XP', $o ? xp($o['value']) : '–'], ['EHP', ehp($d['ehp'][0])], ['Overall rank', $o ? fmt($o['rank']) : '–', 'accent']]);
+    card_stats($im, 285, [['Total level', $o ? fmt($o['level']) : '–'], ['Total XP', $o ? xp($o['value']) : '–'], ['EHP', ehp($d['ehp'][0])], ['Overall rank', !empty($o['rank']) ? fmt($o['rank']) : '–', 'accent']]);
     card_rule($im, 405);
     card_text($im, 36, 70, 425, 'gain', $o && $o['gain'] > 0 ? '+' . xp($o['gain']) . ' XP this week' : 'No XP gained this week');
     card_footer($im);

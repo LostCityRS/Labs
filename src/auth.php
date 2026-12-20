@@ -101,7 +101,7 @@ function auth_routes(PDO $db, string $path): bool {
     if ($path === '/login') {
         auth_session(true);
         $state = bin2hex(random_bytes(32));
-        $_SESSION['login'] = ['state' => $state, 'at' => time()];
+        $_SESSION['login'] = ['state' => $state, 'at' => time(), 'prefix' => world_prefix()];
         header('Location: ' . auth_origin('LABS_DISCORD_ORIGIN') . '/oauth2/authorize?' . http_build_query(['client_id' => auth_value('LABS_DISCORD_CLIENT_ID'), 'redirect_uri' => auth_origin('LABS_SITE_ORIGIN') . '/login/callback', 'response_type' => 'code', 'scope' => 'identify email', 'prompt' => 'none', 'state' => $state]), true, 302);
         return true;
     }
@@ -121,21 +121,21 @@ function auth_routes(PDO $db, string $path): bool {
         if (!session_regenerate_id(true)) throw new RuntimeException('Could not renew the Labs session');
         $_SESSION['user'] = ['id' => $identity['id']];
         $_SESSION['csrf'] = bin2hex(random_bytes(32));
-        header('Location: /settings', true, 303); return true;
+        header('Location: ' . $pending['prefix'] . '/settings', true, 303); return true;
     }
     $user = auth_user();
-    if (!$user) {header('Location: /login', true, 303); return true;}
+    if (!$user) {header('Location: ' . world_prefix() . '/login', true, 303); return true;}
     if ($method === 'POST') {
         require_csrf($_POST);
         if ($path === '/logout') {
             $_SESSION = []; session_destroy();
             $cookie = session_get_cookie_params(); unset($cookie['lifetime']); $cookie['expires'] = time() - 3600;
             setcookie('labs_session', '', $cookie);
-            header('Location: /', true, 303); return true;
+            header('Location: ' . world_prefix() . '/', true, 303); return true;
         }
         if (!isset($_POST['clans']) || !is_array($_POST['clans'])) throw new InvalidArgumentException('Invalid clan form');
         save_clans($db, $user['id'], $_POST['clans']);
-        header('Location: /settings?saved=1', true, 303); return true;
+        header('Location: ' . world_prefix() . '/settings?saved=1', true, 303); return true;
     }
     $s = page_state('/settings', $_GET, (int) (microtime(true) * 1000)) + site_context($db) + ['saved' => parameter($_GET, 'saved') === '1'];
     $profiles = fetch_rows($db, 'SELECT cc.name, cc.clan, (SELECT GROUP_CONCAT(r.clan ORDER BY r.clan) FROM clan_roster r WHERE r.name = cc.name) AS roster, (SELECT MAX(x.at) FROM players p JOIN xp x ON x.player_id = p.id WHERE p.name = cc.name) AS updated_at FROM character_clans cc WHERE cc.discord_id = ? ORDER BY updated_at IS NULL, updated_at DESC, cc.name', [$user['id']]);

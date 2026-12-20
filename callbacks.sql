@@ -1,0 +1,10 @@
+CREATE TABLE callbacks (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    received_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    username VARCHAR(12) NOT NULL,
+    payload MEDIUMBLOB NOT NULL,
+    applied BOOLEAN NOT NULL DEFAULT FALSE,
+    is_logout BOOLEAN NOT NULL DEFAULT TRUE,
+    KEY (username, id),
+    KEY waiting (applied, id)
+) ENGINE=InnoDB;

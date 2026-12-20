@@ -52,7 +52,7 @@ function poll_routes(PDO $db, string $path, int $now): bool {
     $vote = $db->prepare('INSERT INTO poll_votes (poll, discord_id, choice, voted_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE poll = poll');
     $vote->execute([$poll['slug'], $voter, $choice, $now]);
     error_log("Labs: poll {$poll['slug']} vote $choice by $voter" . ($vote->rowCount() ? '' : ' ignored, already voted'));
-    header('Location: /#poll', true, 303);
+    header('Location: ' . world_prefix() . '/#poll', true, 303);
     return true;
 }
 

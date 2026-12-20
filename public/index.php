@@ -8,7 +8,9 @@ set_exception_handler(function (Throwable $e) {
     echo document(['view' => 'error'], '<div class="page-heading"><h1>' . ($status === 500 ? 'Could not load this page' : e($e->getMessage())) . '</h1></div>' . ($status === 500 ? empty_message('The error has been logged. Please try again.') : ''));
 });
 require __DIR__ . '/../src/lib.php';
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$prefix = world_prefix();
+$path = substr(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), strlen($prefix));
+if ($path === '') $path = '/';
 if (visitor_routes($db, $path, $now) || auth_routes($db, $path) || poll_routes($db, $path, $now)) exit;
 if ($path === '/search' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $value = parameter($_POST, 'name');
@@ -19,7 +21,7 @@ if ($path === '/search' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     if (fetch_rows($db, 'SELECT id FROM players WHERE name = ?', [$name]) || track_player($db, $name, $now) !== null) {
-        header('Location: /player/' . rawurlencode($name), true, 303);
+        header('Location: ' . $prefix . '/player/' . rawurlencode($name), true, 303);
         exit;
     }
     http_response_code(404);
@@ -40,9 +42,9 @@ if (preg_match('~^/og(/|$)~', $path)) {
     imagepng($card, null, 9);
     exit;
 }
-$s = page_state($_SERVER['REQUEST_URI'], $_GET, $now) + site_context($db);
+$s = page_state($path, $_GET, $now) + site_context($db);
 if (rawurldecode($path) !== $s['canonical'] || $s['query'] !== http_build_query($_GET)) {
-    header('Location: ' . $s['canonical'] . ($s['query'] === '' ? '' : '?' . $s['query']), true, 301);
+    header('Location: ' . $prefix . $s['canonical'] . ($s['query'] === '' ? '' : '?' . $s['query']), true, 301);
     exit;
 }
 $query = ['q' => match ($s['view']) {'players' => 'online', 'clans' => $s['clan'] === null ? 'clan-hiscores' : 'clan', default => $s['view']}, 'name' => $s['name'], 'type' => (string) $s['type'], 'period' => $s['period'], 'clan' => (string) $s['clan'], 'day' => $s['day'] ?? 'all'];

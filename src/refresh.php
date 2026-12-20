@@ -1,6 +1,7 @@
 <?php
 // Cron, every 5 minutes, including 00:00 UTC.
 require __DIR__ . '/lib.php';
+$argv = array_values(array_diff($argv, ['--2005']));
 if (($argv[1] ?? null) === '--ehp') {rebuild_ehp($db); exit;}
 if (($argv[1] ?? null) === '--similar') {rebuild_similar($db, $now); exit;}
 if (($argv[1] ?? null) === '--records') {rebuild_records($db, isset($argv[2]) ? [$argv[2]] : array_keys(RECORDS)); exit;}
@@ -8,10 +9,9 @@ if (($argv[1] ?? null) === '--records') {rebuild_records($db, isset($argv[2]) ? 
 try {
     refresh_players($db, $now, function () use ($now) {
         // Cloudflare otherwise reuses an old reading across sampling runs.
-        $title = file_get_contents("https://2004.lostcity.rs/title?t=$now", false, stream_context_create(['http' => ['timeout' => 10]]));
+        $title = file_get_contents('https://' . game_year() . ".lostcity.rs/title?t=$now", false, stream_context_create(['http' => ['timeout' => 10]]));
         if ($title === false) throw new RuntimeException('Fetching the online player count failed');
-        preg_match('/currently ([\d,]+) people playing/', $title, $match) ?: throw new RuntimeException('Player count not found on /title');
-        return (int) str_replace(',', '', $match[1]);
+        return online_count($title, game_year());
     });
 } finally {
     transaction($db, 'refreshing gains', fn() => refresh_gains($db, $now));
@@ -23,6 +23,8 @@ try {
         rebuild_similar($db, $now, true);
         refresh_xp_brackets($db, $now);
         refresh_main_skills($db, $now);
-        try {refresh_clan_videos($db);} finally {refresh_youtube_videos($db, $now, 'youtube_feed', 'youtube_unavailable');}
+        if (game_year() === 2004) {
+            try {refresh_clan_videos($db);} finally {refresh_youtube_videos($db, $now, 'youtube_feed', 'youtube_unavailable');}
+        }
     }
 }

@@ -2,7 +2,7 @@
 require_once __DIR__ . '/data.php';
 const RECORD_UPDATE = ' ON DUPLICATE KEY UPDATE start_at = IF(VALUES(gain) > gain, VALUES(start_at), start_at), end_at = IF(VALUES(gain) > gain, VALUES(end_at), end_at), gain = GREATEST(gain, VALUES(gain))';
 $env = fn(string $key) => getenv($key) ?: throw new RuntimeException("$key is not set");
-$db = new PDO($env('LABS_DB_DSN'), $env('LABS_DB_USER'), getenv('LABS_DB_PASS') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
+$db = new PDO($env(game_year() === 2005 ? 'LABS_2005_DSN' : 'LABS_DB_DSN'), $env('LABS_DB_USER'), getenv('LABS_DB_PASS') ?: '', [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_EMULATE_PREPARES => false, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC]);
 // INSERT ... SELECT otherwise locks every row it reads, so concurrent logouts and the gains refresh deadlock constantly.
 $db->exec('SET SESSION TRANSACTION ISOLATION LEVEL READ COMMITTED');
 $now = (int) (microtime(true) * 1000);
@@ -28,12 +28,7 @@ function transaction(PDO $db, string $what, callable $work) {
 // $stats: rows as returned by /api/hiscores/player/:username, observed at $at (unix ms).
 // Import history oldest first, then rebuild records: historical rows are not live logout callbacks.
 function import_stats(PDO $db, string $name, array $stats, int $at, bool $observe = false): int {
-    return transaction($db, "importing $name", function () use ($db, $name, $stats, $at, $observe) {
-        $imported = import_once($db, $name, $stats, $at, $observe);
-        // Search enrollment and historical imports are not evidence that someone played today.
-        if ($observe) $db->prepare('INSERT INTO daily_observed (day, player_id) SELECT ?, id FROM players WHERE name = ? ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)')->execute([intdiv($at, 86400000) * 86400000, $name]);
-        return $imported;
-    });
+    return transaction($db, "importing $name", fn() => import_once($db, $name, $stats, $at, $observe));
 }
 
 function refresh_players(PDO $db, int $at, callable $online): void {
@@ -75,6 +70,8 @@ function import_once(PDO $db, string $name, array $stats, int $at, bool $logout)
         $start = $windowStart->fetch();
         if ($start && $value > $start['value']) $record->execute(['24h', $type, $id, $value - $start['value'], $start['at'], $at]);
     }
+    // Search enrollment and historical imports are not evidence that someone played today.
+    if ($logout) $db->prepare('INSERT INTO daily_observed (day, player_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE player_id = VALUES(player_id)')->execute([intdiv($at, 86400000) * 86400000, $id]);
     refresh_gains($db, $at, $id);
     cache_ehp($db, $id);
     return $imported;

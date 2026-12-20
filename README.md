@@ -1,6 +1,6 @@
 <h1><img src="public/assets/stats.png" width="44" height="42" align="absmiddle" alt=""> Lost City Labs</h1>
 
-XP tracker for https://2004.lostcity.rs , inspired by anders' original Lost City Labs.
+XP tracker for Lost City 2005 and 2004, inspired by anders' original Lost City Labs.
 
 Live at https://labs.lostcity.rs
 
@@ -10,8 +10,15 @@ Install PHP and MySQL, then run:
 
 ```sh
 mysql -e 'CREATE DATABASE labs' && mysql labs < schema.sql
-LABS_DB_DSN='mysql:host=localhost;dbname=labs' LABS_DB_USER=root LABS_API_KEY=dev php -S 127.0.0.1:8080 -t public
+mysql -e 'CREATE DATABASE labs_2005' && mysql labs_2005 < schema.sql && mysql labs_2005 < callbacks.sql
+export LABS_DB_DSN='mysql:host=localhost;dbname=labs' LABS_2005_DSN='mysql:host=localhost;dbname=labs_2005'
+export LABS_DB_USER=root LABS_API_KEY=dev LABS_SITE_ORIGIN=http://127.0.0.1:8080
+php -S 127.0.0.1:8080 -t public
 ```
+
+The site defaults to 2005. The `/2004/` prefix selects the original database. In production, the 2005 database uses views of the original clan, poll, video and visitor tables. XP, ranks, records and online counts are independent. Run `php src/refresh.php` and `php src/refresh.php --2005` every five minutes.
+
+Legacy and explicit 2004 callbacks go to `public/ingest.php`. The 2005 receiver stores authenticated payloads in the 2005 inbox before acknowledging them. Run `php src/callbacks.php --2005` regularly. Failed imports remain pending; check the logged callback ID and player. The initial backlog has `is_logout=0` because delivery times are not reliable logout times.
 
 ## Similar players
 

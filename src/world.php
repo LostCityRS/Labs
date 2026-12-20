@@ -30,6 +30,11 @@ function day_type(int $day): string {
     if (isset(holidays((int) gmdate('Y', intdiv($day, 1000)))[gmdate('m-d', intdiv($day, 1000))])) return 'holiday';
     return ['6' => 'saturday', '0' => 'sunday'][gmdate('w', intdiv($day, 1000))] ?? 'weekday';
 }
+function online_count(string $title, int $year): int {
+    preg_match("/([0-9,]+) of them on {$year}Scape!/", $title, $match) ?: throw new RuntimeException("Missing {$year}Scape player count on /title");
+    return (int) str_replace(',', '', $match[1]);
+}
+
 // Average players online per UTC hour, overall and per day type; 'days' counts the distinct days behind each hour.
 function online_by_hour(PDO $db): array {
     $hours = [];

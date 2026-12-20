@@ -109,7 +109,6 @@ footer{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px 20px;bo
 .video-list{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow-y:auto}
 .video-list a{display:grid;grid-template-columns:96px minmax(0,1fr);gap:2px 8px;font-size:11px;text-decoration:none;color:var(--heading)}
 .video-list img{grid-row:span 2;width:96px;height:54px;object-fit:cover}
-.footer-discord{margin-left:auto}
 .icon{display:inline-block;width:25px;height:25px;background:url('assets/skills.png') 0 0/500px 25px;image-rendering:pixelated;vertical-align:middle;margin-right:8px}
 .icon:is([data-skill=Agility],[data-skill=Thieving]){position:relative}
 .icon:is([data-skill=Agility],[data-skill=Thieving])::before{content:'';position:absolute;inset:-1px;background:center/27px 27px no-repeat;pointer-events:none}
@@ -557,8 +556,7 @@ body:not(.home) .sub{justify-content:center;gap:0 10px}
 .layout>main{padding:8px 6px}
 #counter{position:absolute;bottom:0;left:0;width:100%;text-align:center}
 .shell{position:relative;padding-bottom:12px}
-.shell footer{margin-top:10px;margin-bottom:12px;justify-content:center;padding:7px 0;gap:3px 6px;font-size:10px}
-.footer-discord{margin:0}
+.shell footer{margin-top:10px;margin-bottom:12px;padding:7px 0;gap:3px 6px;font-size:10px}
 .segments a{padding:4px}
 .home-grid .panel{max-width:420px;margin:0 auto 12px}
 .home-grid td,.home-grid th{line-height:24px}

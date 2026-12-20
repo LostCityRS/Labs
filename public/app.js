@@ -1,7 +1,7 @@
 // Fragments never reach PHP; old shared bookmarks need a one-time native redirect.
 const redirectLegacyBookmark = () => {
   const fragment = location.hash.slice(1);
-  if (/^(home|hiscores|player|records|online)(\/|$)/.test(fragment)) location.replace('/' + fragment.replace(/^home$/, '').replace(/^online$/, 'players'));
+  if (/^(home|hiscores|player|records|online)(\/|$)/.test(fragment)) location.replace((/^\/2004(?:\/|$)/.test(location.pathname) ? '/2004/' : '/') + fragment.replace(/^home$/, '').replace(/^online$/, 'players'));
 };
 const door = document.getElementById('door');
 if (door) door.onclick = () => {

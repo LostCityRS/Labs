@@ -2,6 +2,10 @@
 require __DIR__ . '/../src/views.php';
 function expect(bool $condition, string $message): void {if (!$condition) throw new RuntimeException($message);}
 $now = strtotime('2026-11-11 16:00:00 UTC') * 1000;
+$title = 'There are 147 players online across Lost City,<br>1 of them on 2004Scape!';
+expect(online_count($title, 2004) === 1, 'World headcount must not include the other game');
+try {online_count($title, 2005); throw new LogicException('Wrong game accepted');}
+catch (RuntimeException $e) {expect(str_contains($e->getMessage(), '2005Scape'), 'Missing count must identify the game');}
 foreach ([
     ['Michael_Unce', 'These 5 Skills Took Hundreds Of Hours For 99', "Play Lost City here: https://2004.lostcity.rs/title\n2004 XP/EHP Tracker: https://www.lostcitylabs.com/", true],
     ['Ellard2G', 'My Best Week On 2004Scape', '', true],
@@ -152,6 +156,19 @@ foreach (['ehp' => 'Levels gained', 'xp' => 'XP gained'] as $metric => $heading)
 }
 $world = ['visitors' => ['started' => null, 'counts' => [1 => 0, 7 => 0, 30 => 0], 'returning' => null, 'daily' => []], 'today' => 1234567, 'week' => 1999999, 'totals' => [2999999], 'daily' => [], 'skills' => [], 'previous' => null, 'new99s' => [7 => [], 30 => []], 'nineties' => [], 'maxed' => 0, 'online' => ['weekday' => [0 => ['value' => 100, 'days' => 1]], 'all' => [0 => ['value' => 100, 'days' => 1]]], 'lamps' => [6 => ['xp' => 9600.0, 'count' => 17], 21 => ['xp' => 24850.0, 'count' => 48], 12 => ['xp' => 20.0, 'count' => 1]], 'sessions' => [5 => 6, 6 => 3, 3 => 1], 'previous_sessions' => [3 => 5, 5 => 4, 6 => 1]];
 http_response_code(200);
+$_SERVER['REQUEST_URI'] = '/player/art?period=7d';
+$art = page_state('/player/art', ['period' => '7d'], $now);
+expect(game_year() === 2005 && str_contains(document($art, ''), 'href="/2004/player/art?period=7d">Switch to 2004'), 'Default player pages must switch to the same 2004 view');
+$_SERVER['REQUEST_URI'] = '/2004/player/art?period=7d';
+$html = document($art, player_link('bob', []));
+expect(game_year() === 2004 && str_contains($html, 'href="/player/art?period=7d">Switch to 2005'), 'The switch back must leave 2004');
+foreach (['href="/2004/player/bob"', 'action="/2004/search"', 'href="/2004/clans"', 'src="/assets/site/map.gif"', 'href="https://2004.lostcity.rs/title"'] as $part) expect(str_contains($html, $part), "Incorrect 2004 link: $part");
+$_SERVER['REQUEST_URI'] = '/api/hiscores/callback/art';
+$script = $_SERVER['SCRIPT_FILENAME'];
+$_SERVER['SCRIPT_FILENAME'] = '/public/ingest.php';
+expect(game_year() === 2004, 'Unprefixed game callbacks are 2004, unlike the website');
+$_SERVER['SCRIPT_FILENAME'] = $script;
+unset($_SERVER['REQUEST_URI']);
 expect(str_contains(document(['view' => 'stats'], ''), ' data-track-visits'), 'Successful public pages must enable visitor tracking');
 expect(!str_contains(document(['view' => 'error'], ''), ' data-track-visits'), 'Error documents must never enable tracking');
 http_response_code(404);

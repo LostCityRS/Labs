@@ -57,6 +57,11 @@ function playerChart({samples, start, now, days, mode}) {
   return {name:'XP gained', unit:'XP', signed:true, zero:true, daily:days > 0, start, now, end:days ? start+days*day : now, lines:[{points:values}]};
 }
 
+// Without this, a line holds its last value straight across time nobody measured.
+export function breakGaps(points, every) {
+  return points.flatMap((p,i) => points[i+1]?.[0]-p[0] > every ? [p, [p[0]+every, null]] : [p]);
+}
+
 // Daily values belong to their own UTC day only; other series hold their last value until the next update.
 export function valueAt(points, t, daily) {
   if (daily) return points.find(p => p[0] === Math.floor(t/day)*day)?.[1] ?? null;
@@ -142,7 +147,9 @@ export function distinctAccounts(history, from, to) {
 
 function render(wrap, input) {
   const data = input.samples ? playerChart(input) : input;
-  const {now, daily, lines, unit, measure = 'delta'} = data;
+  const {now, daily, unit, measure = 'delta'} = data;
+  const every = daily ? day : data.every;
+  const lines = every ? data.lines.map(l => ({...l, points:breakGaps(l.points, every)})) : data.lines;
   let {start, end} = data;
   const axis = data.axis && AXES[data.axis.format];
   const scope = wrap.closest('section');
@@ -168,7 +175,7 @@ function render(wrap, input) {
     width = size;
     // A zoomed window starts with whatever value was held at its left edge.
     const visible = l => {
-      const held = l.points.findLast(p => p[0] <= start && p[1] !== null);
+      const held = l.points.findLast(p => p[0] <= start);
       return [...(held ? [[start, held[1]]] : []), ...l.points.filter(p => p[0] > start && p[0] <= end)];
     };
     const values = lines.flatMap(l => visible(l).map(p => p[1])).filter(v => v !== null);
@@ -215,10 +222,18 @@ function render(wrap, input) {
     const anchor = px => px<left+24 ? 'start' : px>right-25 ? 'end' : 'middle';
     for (const [px,text] of labels) svg += `<text x="${px}" y="${height-4}" text-anchor="${anchor(px)}">${text}</text>`;
     for (const line of lines) {
-      let path = '';
-      for (const [at,v] of visible(line)) if (v !== null) path += path ? `H${x(at)}V${y(v)}` : `M${x(at)},${y(v)}`;
-      if (path && data.fill) svg += `<path class="hover-area" d="${path}H${right}V${y(0)}H${path.slice(1).split(',')[0]}Z"/>`;
-      if (path) svg += `<path class="hover-line" d="${path}H${right}"${line.color ? ` style="--chart:${line.color}"` : ''}/>`;
+      let path = '', area = '', run = '', from;
+      for (const [at,v] of [...visible(line), [end,null]]) {
+        if (v !== null) {
+          if (!run) from = x(at);
+          run += run ? `H${x(at)}V${y(v)}` : `M${from},${y(v)}`;
+        } else if (run) {
+          run += `H${x(at)}`;
+          path += run; area += `${run}V${y(0)}H${from}Z`; run = '';
+        }
+      }
+      if (path && data.fill) svg += `<path class="hover-area" d="${area}"/>`;
+      if (path) svg += `<path class="hover-line" d="${path}"${line.color ? ` style="--chart:${line.color}"` : ''}/>`;
     }
     if (axis === AXES.hour) svg += '<g class="marker current-hour"></g>';
     if (data.steps) {

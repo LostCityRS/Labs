@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 
 const js = readFileSync(new URL('../public/chart.js', import.meta.url));
-const {distinctAccounts, chartEvents, xpSeries, xpRates, rateP75, valueAt, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
+const {distinctAccounts, chartEvents, xpSeries, xpRates, rateP75, valueAt, breakGaps, windowValue, windowLength, durationLabel, AXES} = await import('data:text/javascript;base64,' + js.toString('base64'));
 const day = 86_400_000;
 const start = 10 * day;
 const history = {[start]: [[0,2]], [start+day]: [[0,1],[start,1]], [start+2*day]: []};
@@ -57,6 +57,9 @@ assert.equal(windowLength(start+5, start+3*day+5, true, 'sum'), '4d');
 assert.equal(windowValue(days, start+5, start+day+5, true, 'delta'), 2);
 assert.equal(windowLength(start+5, start+day+5, true, 'delta'), '1d');
 assert.equal(windowValue(days, start+5, start+2*day+5, true, 'delta'), null);
+const broken = breakGaps([[0,5],[1,7],[4,9]], 1);
+assert.deepEqual(broken, [[0,5],[1,7],[2,null],[4,9]]);
+assert.equal(valueAt(broken, 3, false), null, 'An unmeasured gap must not hold the previous reading');
 // Hour buckets and log-scale ranks read as labels, not times.
 assert.equal(AXES.hour.one(9), '09:00 UTC');
 assert.equal(AXES.hour.range(6,14), '06:00–14:00 UTC');
